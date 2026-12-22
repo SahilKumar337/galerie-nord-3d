@@ -2,6 +2,8 @@
 
 A full-stack **Rust** (WebAssembly + WebGL2 + standalone HTTP Range server) interactive 3D exhibition gallery featuring a desktop diagonal glass cascade, a mobile curved 3D helical spiral, ray-traced `@zerowing/liquid-glass` UI chrome, grounded studio floor shadows, and an upward-scroll adaptive **4K / 1080p HD / 9:16 Portrait Motion Archive**.
 
+[**View source on GitHub**](https://github.com/SahilKumar337/galerie-nord-3d) · [**Architecture Notes**](ARCHITECTURE.md) · [**Artwork Provenance**](public/artworks/PROVENANCE.md)
+
 <p align="center">
   <img src="docs/previews/desktop-overview.png" alt="Desktop 3D cascading glass exhibition" width="48%" />
   <img src="docs/previews/desktop-cinema-4k.png" alt="Desktop 4K landscape screening pavilion" width="48%" />
@@ -81,23 +83,29 @@ For detailed notes on the multi-pass shader pipeline, cylindrical vertex curvatu
 
 ## Build & Run Locally
 
-1. Install frontend dependency (`@zerowing/liquid-glass`):
+1. Clone this repository:
+   ```bash
+   git clone https://github.com/SahilKumar337/galerie-nord-3d.git
+   cd galerie-nord-3d
+   ```
+
+2. Install frontend dependency (`@zerowing/liquid-glass`):
    ```bash
    npm install
    ```
    *(On Windows PowerShell if execution policy blocks `npm`, use `npm.cmd install`.)*
 
-2. Build the Rust WebAssembly bundle into `dist/`:
+3. Build the Rust WebAssembly bundle into `dist/`:
    ```bash
    trunk build --release
    ```
 
-3. Build and start the Rust HTTP Range media server on port `4173`:
+4. Build and start the Rust HTTP Range media server on port `4173`:
    ```bash
    cargo run --manifest-path server/Cargo.toml --release
    ```
 
-4. Open in your browser:
+5. Open in your browser:
    - **Desktop / Laptop:** `http://localhost:4173/`
    - **Phone on the same Wi-Fi LAN:** `http://<your-computer-lan-ip>:4173/` (ensure firewall allows inbound TCP port `4173`, and explicitly use `http://` rather than `https://`).
 
