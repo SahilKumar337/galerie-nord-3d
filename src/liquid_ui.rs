@@ -9,6 +9,7 @@ pub fn sync_active_glass_panes(
     is_films_mode: bool,
     is_about_mode: bool,
     header_visible: bool,
+    dock_visible: bool,
     end_cue_visible: bool,
     hover_visible: bool,
     inspect_open: bool,
@@ -25,9 +26,8 @@ pub fn sync_active_glass_panes(
         }
     };
 
-    // Keep Header Capsule ray-traced only while visible; hide Bottom-Left Switcher cleanly during Inspect / Auth / About
+    // Keep Header Capsule ray-traced only while visible; hide Bottom Switcher cleanly when hidden
     set_glass(document.get_element_by_id("main-header"), header_visible);
-    let dock_visible = !(inspect_open || auth_open || is_about_mode);
     set_glass(document.get_element_by_id("main-mode-switch"), dock_visible);
 
     // Elevate the active tab inside each segmented switch as a second overlapping glass lens

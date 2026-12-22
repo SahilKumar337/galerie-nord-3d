@@ -1,7 +1,7 @@
 {
-  "name": "galary-3d-website",
+  "name": "bhraman-3d-vlog",
   "version": "1.0.0",
-  "description": "",
+  "description": "Bhraman — Personal 3D Liquid Glass Vlog & Visual Archive",
   "main": "index.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1"

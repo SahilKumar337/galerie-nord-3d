@@ -3,9 +3,12 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>Creator Dashboard — Galerie Nord</title>
+    <title>Creator Dashboard — Bhraman</title>
     <link rel="stylesheet" href="/gallery.css" />
     <style>
+      *, *::before, *::after {
+        box-sizing: border-box;
+      }
       html, body {
         overflow-y: auto !important;
         height: auto !important;
@@ -13,18 +16,19 @@
         user-select: text !important;
       }
       body {
-        padding: max(18px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(40px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+        margin: 0;
+        padding: max(20px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(48px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
         background:
-          radial-gradient(circle at 14% 12%, rgba(245, 163, 72, 0.24), transparent 46%),
-          radial-gradient(circle at 86% 84%, rgba(94, 167, 232, 0.24), transparent 48%),
+          radial-gradient(circle at 12% 10%, rgba(245, 163, 72, 0.22), transparent 45%),
+          radial-gradient(circle at 88% 86%, rgba(94, 167, 232, 0.22), transparent 48%),
           #f7f8fa;
       }
       .dash-wrap {
-        width: min(1060px, 100%);
+        width: min(980px, 100%);
         margin: 0 auto;
         display: flex;
         flex-direction: column;
-        gap: 18px;
+        gap: 20px;
       }
       .dash-bar {
         display: flex;
@@ -32,11 +36,11 @@
         justify-content: space-between;
         gap: 12px;
         flex-wrap: wrap;
-        padding: 12px 18px;
+        padding: 12px 20px;
         border-radius: 999px;
-        background: rgba(255, 255, 255, 0.72);
-        border: 1px solid rgba(255, 255, 255, 0.96);
-        box-shadow: 0 12px 32px rgba(14, 18, 28, 0.08);
+        background: rgba(255, 255, 255, 0.80);
+        border: 1px solid rgba(255, 255, 255, 0.98);
+        box-shadow: inset 0 1px 0 #fff, 0 12px 32px rgba(14, 18, 28, 0.08);
         backdrop-filter: blur(18px);
         -webkit-backdrop-filter: blur(18px);
       }
@@ -46,67 +50,92 @@
         letter-spacing: 0.06em;
         text-transform: uppercase;
         text-decoration: none;
+        color: #0e1014;
+      }
+      .dash-bar__actions {
+        display: flex;
+        gap: 8px;
+        align-items: center;
       }
       .dash-card {
-        padding: 22px 24px;
+        padding: 26px 28px;
         border-radius: 26px;
-        background: rgba(255, 255, 255, 0.78);
-        border: 1px solid rgba(255, 255, 255, 0.96);
+        background: rgba(255, 255, 255, 0.84);
+        border: 1px solid rgba(255, 255, 255, 0.98);
         box-shadow: inset 0 1px 0 #fff, 0 16px 40px rgba(14, 18, 28, 0.08);
         backdrop-filter: blur(18px);
         -webkit-backdrop-filter: blur(18px);
       }
       .dash-card h1, .dash-card h2 {
-        margin: 6px 0 14px;
+        margin: 6px 0 18px;
+        font-size: clamp(1.35rem, 2.2vw, 1.75rem);
         font-weight: 600;
         letter-spacing: -0.025em;
+        color: #0e1014;
       }
       .dash-grid {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 14px;
+        gap: 16px;
+        align-items: start;
       }
       .dash-field {
         display: flex;
         flex-direction: column;
-        gap: 6px;
+        gap: 7px;
       }
       .dash-field--full {
         grid-column: 1 / -1;
       }
       .dash-input, .dash-textarea {
         width: 100%;
-        padding: 10px 14px;
+        padding: 11px 14px;
         border-radius: 14px;
         border: 1px solid rgba(14, 16, 20, 0.14);
-        background: rgba(255, 255, 255, 0.88);
+        background: rgba(255, 255, 255, 0.94);
         color: #0e1014;
         font: inherit;
         font-size: 13.5px;
+        transition: border-color 0.15s ease;
+      }
+      .dash-input:focus, .dash-textarea:focus {
+        outline: none;
+        border-color: #0e1014;
       }
       .dash-textarea {
-        min-height: 82px;
+        min-height: 90px;
         resize: vertical;
+        line-height: 1.5;
+      }
+      .dash-file-input {
+        font-size: 12px;
+        color: #363d49;
       }
       .dash-btn {
         display: inline-flex;
         align-items: center;
         justify-content: center;
         min-height: 38px;
-        padding: 0 16px;
+        padding: 0 18px;
         border-radius: 999px;
-        border: 1px solid rgba(14, 16, 20, 0.12);
+        border: 1px solid #0e1014;
         background: #0e1014;
         color: #fff;
-        font-size: 12px;
+        font-size: 11.5px;
         font-weight: 500;
-        letter-spacing: 0.05em;
+        letter-spacing: 0.06em;
         text-transform: uppercase;
         cursor: pointer;
         text-decoration: none;
+        white-space: nowrap;
+        transition: transform 0.14s ease, opacity 0.14s ease;
+      }
+      .dash-btn:active {
+        transform: scale(0.97);
       }
       .dash-btn--ghost {
-        background: rgba(255, 255, 255, 0.85);
+        background: rgba(255, 255, 255, 0.90);
+        border-color: rgba(14, 16, 20, 0.16);
         color: #0e1014;
       }
       .dash-btn--danger {
@@ -120,24 +149,36 @@
       }
       .dash-item {
         display: flex;
-        align-items: flex-start;
+        align-items: center;
         justify-content: space-between;
-        gap: 14px;
-        padding: 12px 14px;
+        gap: 16px;
+        padding: 14px 16px;
         border-radius: 16px;
-        background: rgba(255, 255, 255, 0.65);
+        background: rgba(255, 255, 255, 0.76);
         border: 1px solid rgba(14, 16, 20, 0.08);
-        flex-wrap: wrap;
+      }
+      .dash-item__body {
+        min-width: 0;
+        flex: 1 1 auto;
       }
       .dash-item__meta {
         font-family: var(--font-mono);
         font-size: 11px;
         color: #363d49;
+        margin-top: 3px;
+        word-break: break-all;
       }
       .dash-status {
         margin: 8px 0 0;
         font-size: 13px;
         color: #252b36;
+      }
+      .dash-actions-row {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        margin-top: 18px;
+        flex-wrap: wrap;
       }
       .dash-progress {
         width: 100%;
@@ -146,7 +187,7 @@
         background: rgba(14, 16, 20, 0.1);
         overflow: hidden;
         display: none;
-        margin-top: 8px;
+        margin-top: 14px;
       }
       .dash-progress__bar {
         width: 0%;
@@ -154,18 +195,29 @@
         background: #0e1014;
         transition: width 0.12s linear;
       }
+      .dash-gate-row {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+      .dash-gate-input {
+        max-width: 300px;
+      }
       [hidden] { display: none !important; }
       @media (max-width: 760px) {
         .dash-grid { grid-template-columns: 1fr; }
-        .dash-card { padding: 16px; }
+        .dash-card { padding: 18px; border-radius: 20px; }
+        .dash-item { flex-direction: column; align-items: flex-start; }
+        .dash-gate-input { max-width: none; }
       }
     </style>
   </head>
   <body>
     <main class="dash-wrap">
       <header class="dash-bar">
-        <a href="/" class="dash-brand">GALERIE NORD® · CREATOR DASHBOARD</a>
-        <div style="display:flex;gap:8px;align-items:center;">
+        <a href="/" class="dash-brand">BHRAMAN® · CREATOR DASHBOARD</a>
+        <div class="dash-bar__actions">
           <a href="/" class="dash-btn dash-btn--ghost">View Site</a>
           <button id="btn-creator-logout" type="button" class="dash-btn dash-btn--ghost" hidden>Lock</button>
         </div>
@@ -175,22 +227,21 @@
       <section id="gate-card" class="dash-card">
         <span class="mono-tag">CREATOR ONLY · PRIVATE CONTROL</span>
         <h1>Sign In as Creator</h1>
-        <p style="margin:0 0 14px;color:#363d49;font-size:14px;">
-          Enter your creator key to upload vlogs, update metadata, moderate comments, and view account records.
-          <span class="mono-tag" style="display:block;margin-top:6px;">Local default key: divya-creator (set CREATOR_KEY env var in production)</span>
+        <p style="margin:0 0 14px;color:#363d49;font-size:14px;line-height:1.5;">
+          Enter your creator key (`CREATOR_KEY` from `.env`) to publish vlogs, update metadata, moderate comments, and view account records.
         </p>
-        <div style="display:flex;gap:10px;flex-wrap:wrap;">
-          <input id="creator-pass" class="dash-input" type="password" placeholder="Creator key" style="max-width:300px;" />
+        <div class="dash-gate-row">
+          <input id="creator-pass" class="dash-input dash-gate-input" type="password" placeholder="Creator key" />
           <button id="btn-creator-login" type="button" class="dash-btn">Unlock Dashboard</button>
         </div>
         <p id="gate-msg" class="dash-status"></p>
       </section>
 
       <!-- Unlocked Creator Controls -->
-      <div id="dash-content" hidden style="display:flex;flex-direction:column;gap:18px;">
+      <div id="dash-content" hidden style="display:flex;flex-direction:column;gap:20px;">
         <!-- Upload / Publish Vlog -->
         <section class="dash-card">
-          <span class="mono-tag">UPLOAD OR LINK CLOUDFLARE R2 VIDEO</span>
+          <span class="mono-tag">UPLOAD OR LINK HUGGING FACE / R2 VIDEO</span>
           <h2>Publish a Vlog</h2>
           <div class="dash-grid">
             <label class="dash-field">
@@ -215,26 +266,26 @@
             </label>
 
             <div class="dash-field">
-              <span class="mono-tag">4K VIDEO URL (PASTE R2 URL OR UPLOAD FILE)</span>
-              <input id="v-url-4k" class="dash-input" type="text" placeholder="https://pub-xxxx.r2.dev/vlog-4k.mp4" />
-              <input id="file-video-4k" type="file" accept="video/mp4,video/quicktime,video/webm" style="margin-top:4px;font-size:12px;" />
+              <span class="mono-tag">4K VIDEO URL (OR UPLOAD FILE)</span>
+              <input id="v-url-4k" class="dash-input" type="text" placeholder="https://huggingface.co/datasets/.../vlog-01-4k.mp4" />
+              <input id="file-video-4k" class="dash-file-input" type="file" accept="video/mp4,video/quicktime,video/webm" />
             </div>
 
             <div class="dash-field">
               <span class="mono-tag">1080P HD URL (OPTIONAL, FALLS BACK TO 4K)</span>
-              <input id="v-url-hd" class="dash-input" type="text" placeholder="https://pub-xxxx.r2.dev/vlog-hd.mp4" />
-              <input id="file-video-hd" type="file" accept="video/mp4,video/quicktime,video/webm" style="margin-top:4px;font-size:12px;" />
+              <input id="v-url-hd" class="dash-input" type="text" placeholder="https://huggingface.co/datasets/.../vlog-01-hd.mp4" />
+              <input id="file-video-hd" class="dash-file-input" type="file" accept="video/mp4,video/quicktime,video/webm" />
             </div>
 
             <div class="dash-field dash-field--full">
               <span class="mono-tag">THUMBNAIL / POSTER URL (OR UPLOAD IMAGE)</span>
               <input id="v-poster" class="dash-input" type="text" value="/artworks/vlog-01.jpg" />
-              <input id="file-poster" type="file" accept="image/*" style="margin-top:4px;font-size:12px;" />
+              <input id="file-poster" class="dash-file-input" type="file" accept="image/*" />
             </div>
           </div>
 
           <div id="upload-progress" class="dash-progress"><div id="upload-progress-bar" class="dash-progress__bar"></div></div>
-          <div style="display:flex;gap:10px;align-items:center;margin-top:14px;flex-wrap:wrap;">
+          <div class="dash-actions-row">
             <button id="btn-publish-vlog" type="button" class="dash-btn">Save &amp; Publish Vlog</button>
             <span id="publish-msg" class="dash-status" style="margin:0;"></span>
           </div>
@@ -318,7 +369,7 @@
         $("dash-videos-list").innerHTML = videos.length
           ? videos.map((v) => `
             <div class="dash-item">
-              <div>
+              <div class="dash-item__body">
                 <strong>${esc(v.number)} · ${esc(v.title)}</strong>
                 <div class="dash-item__meta">${esc(v.slug)} · ${esc(v.duration)} · ${esc(v.publishedAt || "")}</div>
                 <div style="font-size:13px;color:#363d49;margin-top:4px;">${esc(v.subtitle)}</div>
@@ -332,7 +383,7 @@
         $("dash-comments-list").innerHTML = comments.length
           ? comments.map((c) => `
             <div class="dash-item">
-              <div>
+              <div class="dash-item__body">
                 <strong>@${esc(c.handle)}</strong>
                 <span class="dash-item__meta"> · Account: ${esc(c.identifier)} · Video: ${esc(c.slug)}</span>
                 <p style="margin:6px 0 0;font-size:13.5px;">${esc(c.text)}</p>
@@ -345,7 +396,7 @@
         $("dash-sessions-list").innerHTML = sessions.length
           ? sessions.map((s) => `
             <div class="dash-item">
-              <div><strong>@${esc(s.handle)}</strong> <span class="dash-item__meta">· ${esc(s.identifier)}</span></div>
+              <div class="dash-item__body"><strong>@${esc(s.handle)}</strong> <span class="dash-item__meta">· ${esc(s.identifier)}</span></div>
             </div>`).join("")
           : `<p class="dash-status">No active signed-in sessions.</p>`;
       }

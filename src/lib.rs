@@ -742,6 +742,9 @@ impl AppState {
     fn refresh_glass_panes(&self) {
         let is_films_glass = self.cinema_mix.value >= 0.52;
         let is_about_glass = self.about_mix.value >= 0.45;
+        let mobile_films_dock_hidden = self.width <= 760.0 && self.view_mode == ViewMode::Films;
+        let dock_visible =
+            !(self.is_any_expanded() || self.auth_open || is_about_glass || mobile_films_dock_hidden);
         let hover_vis = !self.is_any_expanded()
             && !is_films_glass
             && (self.hovered_card.is_some() || (is_about_glass && self.hovered_dev.is_some()));
@@ -750,6 +753,7 @@ impl AppState {
             is_films_glass,
             is_about_glass,
             !self.header_hidden,
+            dock_visible,
             false,
             hover_vis,
             self.is_any_expanded(),
@@ -3174,6 +3178,33 @@ pub fn start() -> Result<(), JsValue> {
         }
     }
 
+    for vol_id in ["cinema-volume", "fs-volume"] {
+        if let Some(vol_el) = document.get_element_by_id(vol_id) {
+            let st_v = state.clone();
+            let id_owned = vol_id.to_string();
+            let cb = Closure::wrap(Box::new(move || {
+                if let Ok(mut s) = st_v.try_borrow_mut() {
+                    if let Some(inp) = s
+                        .document
+                        .get_element_by_id(&id_owned)
+                        .and_then(|e| e.dyn_into::<HtmlInputElement>().ok())
+                    {
+                        if let Ok(v) = inp.value().parse::<f64>() {
+                            let clamped = v.clamp(0.0, 1.0);
+                            s.video_state.is_muted = clamped <= 0.001;
+                            if clamped > 0.001 {
+                                s.video_state.volume = clamped;
+                            }
+                            s.sync_cinema_stage_dom();
+                        }
+                    }
+                }
+            }) as Box<dyn FnMut()>);
+            vol_el.add_event_listener_with_callback("input", cb.as_ref().unchecked_ref())?;
+            cb.forget();
+        }
+    }
+
     // 9. Keyboard shortcuts (handle Enter in inputs; skip gallery shortcuts while typing)
     {
         let st = state.clone();
@@ -3386,6 +3417,9 @@ pub fn start() -> Result<(), JsValue> {
                         }
                         "video-mute-toggle" => {
                             s.video_state.is_muted = !s.video_state.is_muted;
+                            if !s.video_state.is_muted && s.video_state.volume <= 0.05 {
+                                s.video_state.volume = 0.8;
+                            }
                             s.sync_cinema_stage_dom();
                         }
                         "toggle-fs-settings" => {

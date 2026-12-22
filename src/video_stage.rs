@@ -64,6 +64,7 @@ pub struct VideoCatalogState {
     pub quality: QualityPref,
     pub is_playing: bool,
     pub is_muted: bool,
+    pub volume: f64,
     pub loaded_url: String,
     pub active_badge: String,
 }
@@ -76,6 +77,7 @@ impl VideoCatalogState {
             quality: QualityPref::FourK,
             is_playing: true,
             is_muted: true,
+            volume: 0.8,
             loaded_url: String::new(),
             active_badge: String::new(),
         }
@@ -260,6 +262,7 @@ impl VideoCatalogState {
             let _ = video_el.set_attribute("webkit-playsinline", "true");
             let _ = js_sys::Reflect::set(&video_el, &JsValue::from_str("playsInline"), &JsValue::TRUE);
             video_el.set_loop(true);
+            video_el.set_volume(self.volume);
             video_el.set_muted(self.is_muted);
             video_el.set_poster(&poster);
 
@@ -307,6 +310,19 @@ impl VideoCatalogState {
                     "aria-label",
                     if self.is_muted { "Unmute audio" } else { "Mute audio" },
                 );
+            }
+        }
+        let vol_str = if self.is_muted {
+            "0".to_string()
+        } else {
+            format!("{:.2}", self.volume)
+        };
+        for id in ["cinema-volume", "fs-volume"] {
+            if let Some(v_el) = document
+                .get_element_by_id(id)
+                .and_then(|e| e.dyn_into::<web_sys::HtmlInputElement>().ok())
+            {
+                v_el.set_value(&vol_str);
             }
         }
     }

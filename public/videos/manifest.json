@@ -1,49 +1,20 @@
 {
   "videos": [
     {
-      "slug": "solis-prism-study",
+      "slug": "V_1",
       "number": "01",
-      "title": "Solis Prism & Amber Light",
-      "subtitle": "Optical refraction study across cast cadmium crystal",
-      "duration": "00:06",
-      "room": "Solar Atrium",
+      "title": "Chintapurani & Baglamukhi Vlog",
+      "subtitle": "Our trip to Chintapurani and Baglamukhi with Aniket, Sahil, and Shashwat—filled with laughs, road memories, and moments we wanted to keep close. Uploaded here on our own space for the people who mean the most to us.",
+      "duration": "11:11",
+      "publishedAt": "22 DEC 2026 · 17:33",
+      "room": "Personal Vlog",
       "tint": "#F59029",
-      "posterLandscape": "/videos/solis-prism-study-poster-landscape.jpg",
-      "posterPortrait": "/videos/solis-prism-study-poster-portrait.jpg",
-      "landscape4k": "/videos/solis-prism-study-landscape-4k.mp4",
-      "landscapeHd": "/videos/solis-prism-study-landscape-hd.mp4",
-      "portrait4k": "/videos/solis-prism-study-portrait-4k.mp4",
-      "portraitHd": "/videos/solis-prism-study-portrait-hd.mp4"
-    },
-    {
-      "slug": "crystalline-flora-motion",
-      "number": "02",
-      "title": "Crystalline Flora — Slow Immersion",
-      "subtitle": "Borosilicate glass geometry in suspended obsidian fluid",
-      "duration": "00:06",
-      "room": "Optical Pavilion",
-      "tint": "#9ED6FA",
-      "posterLandscape": "/videos/crystalline-flora-motion-poster-landscape.jpg",
-      "posterPortrait": "/videos/crystalline-flora-motion-poster-portrait.jpg",
-      "landscape4k": "/videos/crystalline-flora-motion-landscape-4k.mp4",
-      "landscapeHd": "/videos/crystalline-flora-motion-landscape-hd.mp4",
-      "portrait4k": "/videos/crystalline-flora-motion-portrait-4k.mp4",
-      "portraitHd": "/videos/crystalline-flora-motion-portrait-hd.mp4"
-    },
-    {
-      "slug": "dichroic-emerald-drift",
-      "number": "03",
-      "title": "Dichroic Emerald Caustics",
-      "subtitle": "Intersecting optical glass planes & daylight spectrum sweep",
-      "duration": "00:06",
-      "room": "Refraction Vault",
-      "tint": "#38AE8A",
-      "posterLandscape": "/videos/dichroic-emerald-drift-poster-landscape.jpg",
-      "posterPortrait": "/videos/dichroic-emerald-drift-poster-portrait.jpg",
-      "landscape4k": "/videos/dichroic-emerald-drift-landscape-4k.mp4",
-      "landscapeHd": "/videos/dichroic-emerald-drift-landscape-hd.mp4",
-      "portrait4k": "/videos/dichroic-emerald-drift-portrait-4k.mp4",
-      "portraitHd": "/videos/dichroic-emerald-drift-portrait-hd.mp4"
+      "posterLandscape": "/artworks/vlog-01.jpg",
+      "posterPortrait": "/artworks/vlog-01.jpg",
+      "landscape4k": "https://huggingface.co/datasets/divyadeepmishra/vlog/resolve/main/vlog-01-4k.mp4",
+      "landscapeHd": "https://huggingface.co/datasets/divyadeepmishra/vlog/resolve/main/vlog-01-hd.mp4",
+      "portrait4k": "https://huggingface.co/datasets/divyadeepmishra/vlog/resolve/main/vlog-01-4k.mp4",
+      "portraitHd": "https://huggingface.co/datasets/divyadeepmishra/vlog/resolve/main/vlog-01-hd.mp4"
     }
   ]
 }
