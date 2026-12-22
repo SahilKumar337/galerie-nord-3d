@@ -21,6 +21,10 @@
 *.pem
 *.key
 
+# Large local compressed vlogs & runtime store (hosted on Hugging Face / volume)
+vlog-*.mp4
+/data/
+
 # OS generated files
 .DS_Store
 Thumbs.db

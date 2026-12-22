@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="900" viewBox="0 0 1200 900">
+  <defs>
+    <linearGradient id="csbg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f7f8fa"/>
+      <stop offset="50%" stop-color="#ebeef5"/>
+      <stop offset="100%" stop-color="#dfe4ef"/>
+    </linearGradient>
+    <radialGradient id="csglow" cx="0.5" cy="0.45" r="0.55">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1200" height="900" fill="url(#csbg)"/>
+  <rect width="1200" height="900" fill="url(#csglow)"/>
+  <rect x="44" y="44" width="1112" height="812" rx="32" fill="none" stroke="#0e1014" stroke-opacity="0.08" stroke-width="2"/>
+  <text x="600" y="442" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="44" font-weight="600" letter-spacing="8" fill="#0e1014" fill-opacity="0.72">COMING SOON</text>
+  <text x="600" y="492" text-anchor="middle" font-family="monospace" font-size="18" letter-spacing="4" fill="#363d49" fill-opacity="0.58">NEW VLOG IN PROGRESS</text>
+</svg>

@@ -1,0 +1,442 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Creator Dashboard — Galerie Nord</title>
+    <link rel="stylesheet" href="/gallery.css" />
+    <style>
+      html, body {
+        overflow-y: auto !important;
+        height: auto !important;
+        min-height: 100dvh;
+        user-select: text !important;
+      }
+      body {
+        padding: max(18px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(40px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+        background:
+          radial-gradient(circle at 14% 12%, rgba(245, 163, 72, 0.24), transparent 46%),
+          radial-gradient(circle at 86% 84%, rgba(94, 167, 232, 0.24), transparent 48%),
+          #f7f8fa;
+      }
+      .dash-wrap {
+        width: min(1060px, 100%);
+        margin: 0 auto;
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+      }
+      .dash-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        padding: 12px 18px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.72);
+        border: 1px solid rgba(255, 255, 255, 0.96);
+        box-shadow: 0 12px 32px rgba(14, 18, 28, 0.08);
+        backdrop-filter: blur(18px);
+        -webkit-backdrop-filter: blur(18px);
+      }
+      .dash-brand {
+        font-weight: 600;
+        font-size: 13px;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        text-decoration: none;
+      }
+      .dash-card {
+        padding: 22px 24px;
+        border-radius: 26px;
+        background: rgba(255, 255, 255, 0.78);
+        border: 1px solid rgba(255, 255, 255, 0.96);
+        box-shadow: inset 0 1px 0 #fff, 0 16px 40px rgba(14, 18, 28, 0.08);
+        backdrop-filter: blur(18px);
+        -webkit-backdrop-filter: blur(18px);
+      }
+      .dash-card h1, .dash-card h2 {
+        margin: 6px 0 14px;
+        font-weight: 600;
+        letter-spacing: -0.025em;
+      }
+      .dash-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 14px;
+      }
+      .dash-field {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .dash-field--full {
+        grid-column: 1 / -1;
+      }
+      .dash-input, .dash-textarea {
+        width: 100%;
+        padding: 10px 14px;
+        border-radius: 14px;
+        border: 1px solid rgba(14, 16, 20, 0.14);
+        background: rgba(255, 255, 255, 0.88);
+        color: #0e1014;
+        font: inherit;
+        font-size: 13.5px;
+      }
+      .dash-textarea {
+        min-height: 82px;
+        resize: vertical;
+      }
+      .dash-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 38px;
+        padding: 0 16px;
+        border-radius: 999px;
+        border: 1px solid rgba(14, 16, 20, 0.12);
+        background: #0e1014;
+        color: #fff;
+        font-size: 12px;
+        font-weight: 500;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        cursor: pointer;
+        text-decoration: none;
+      }
+      .dash-btn--ghost {
+        background: rgba(255, 255, 255, 0.85);
+        color: #0e1014;
+      }
+      .dash-btn--danger {
+        background: #b91c1c;
+        border-color: #b91c1c;
+      }
+      .dash-list {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .dash-item {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 14px;
+        padding: 12px 14px;
+        border-radius: 16px;
+        background: rgba(255, 255, 255, 0.65);
+        border: 1px solid rgba(14, 16, 20, 0.08);
+        flex-wrap: wrap;
+      }
+      .dash-item__meta {
+        font-family: var(--font-mono);
+        font-size: 11px;
+        color: #363d49;
+      }
+      .dash-status {
+        margin: 8px 0 0;
+        font-size: 13px;
+        color: #252b36;
+      }
+      .dash-progress {
+        width: 100%;
+        height: 6px;
+        border-radius: 999px;
+        background: rgba(14, 16, 20, 0.1);
+        overflow: hidden;
+        display: none;
+        margin-top: 8px;
+      }
+      .dash-progress__bar {
+        width: 0%;
+        height: 100%;
+        background: #0e1014;
+        transition: width 0.12s linear;
+      }
+      [hidden] { display: none !important; }
+      @media (max-width: 760px) {
+        .dash-grid { grid-template-columns: 1fr; }
+        .dash-card { padding: 16px; }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="dash-wrap">
+      <header class="dash-bar">
+        <a href="/" class="dash-brand">GALERIE NORD® · CREATOR DASHBOARD</a>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <a href="/" class="dash-btn dash-btn--ghost">View Site</a>
+          <button id="btn-creator-logout" type="button" class="dash-btn dash-btn--ghost" hidden>Lock</button>
+        </div>
+      </header>
+
+      <!-- Creator Lock Gate -->
+      <section id="gate-card" class="dash-card">
+        <span class="mono-tag">CREATOR ONLY · PRIVATE CONTROL</span>
+        <h1>Sign In as Creator</h1>
+        <p style="margin:0 0 14px;color:#363d49;font-size:14px;">
+          Enter your creator key to upload vlogs, update metadata, moderate comments, and view account records.
+          <span class="mono-tag" style="display:block;margin-top:6px;">Local default key: divya-creator (set CREATOR_KEY env var in production)</span>
+        </p>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <input id="creator-pass" class="dash-input" type="password" placeholder="Creator key" style="max-width:300px;" />
+          <button id="btn-creator-login" type="button" class="dash-btn">Unlock Dashboard</button>
+        </div>
+        <p id="gate-msg" class="dash-status"></p>
+      </section>
+
+      <!-- Unlocked Creator Controls -->
+      <div id="dash-content" hidden style="display:flex;flex-direction:column;gap:18px;">
+        <!-- Upload / Publish Vlog -->
+        <section class="dash-card">
+          <span class="mono-tag">UPLOAD OR LINK CLOUDFLARE R2 VIDEO</span>
+          <h2>Publish a Vlog</h2>
+          <div class="dash-grid">
+            <label class="dash-field">
+              <span class="mono-tag">TITLE</span>
+              <input id="v-title" class="dash-input" type="text" placeholder="First Vlog — Sunset Drive" />
+            </label>
+            <label class="dash-field">
+              <span class="mono-tag">SLUG (AUTO IF BLANK)</span>
+              <input id="v-slug" class="dash-input" type="text" placeholder="first-vlog-sunset" />
+            </label>
+            <label class="dash-field">
+              <span class="mono-tag">DURATION</span>
+              <input id="v-duration" class="dash-input" type="text" value="05:00" />
+            </label>
+            <label class="dash-field">
+              <span class="mono-tag">DATE &amp; TIME (AUTO IF BLANK)</span>
+              <input id="v-date" class="dash-input" type="text" placeholder="22 DEC 2026 · 21:00" />
+            </label>
+            <label class="dash-field dash-field--full">
+              <span class="mono-tag">DESCRIPTION (SHOWN BELOW COMMENTS)</span>
+              <textarea id="v-desc" class="dash-textarea" placeholder="Write the story behind this vlog…"></textarea>
+            </label>
+
+            <div class="dash-field">
+              <span class="mono-tag">4K VIDEO URL (PASTE R2 URL OR UPLOAD FILE)</span>
+              <input id="v-url-4k" class="dash-input" type="text" placeholder="https://pub-xxxx.r2.dev/vlog-4k.mp4" />
+              <input id="file-video-4k" type="file" accept="video/mp4,video/quicktime,video/webm" style="margin-top:4px;font-size:12px;" />
+            </div>
+
+            <div class="dash-field">
+              <span class="mono-tag">1080P HD URL (OPTIONAL, FALLS BACK TO 4K)</span>
+              <input id="v-url-hd" class="dash-input" type="text" placeholder="https://pub-xxxx.r2.dev/vlog-hd.mp4" />
+              <input id="file-video-hd" type="file" accept="video/mp4,video/quicktime,video/webm" style="margin-top:4px;font-size:12px;" />
+            </div>
+
+            <div class="dash-field dash-field--full">
+              <span class="mono-tag">THUMBNAIL / POSTER URL (OR UPLOAD IMAGE)</span>
+              <input id="v-poster" class="dash-input" type="text" value="/artworks/vlog-01.jpg" />
+              <input id="file-poster" type="file" accept="image/*" style="margin-top:4px;font-size:12px;" />
+            </div>
+          </div>
+
+          <div id="upload-progress" class="dash-progress"><div id="upload-progress-bar" class="dash-progress__bar"></div></div>
+          <div style="display:flex;gap:10px;align-items:center;margin-top:14px;flex-wrap:wrap;">
+            <button id="btn-publish-vlog" type="button" class="dash-btn">Save &amp; Publish Vlog</button>
+            <span id="publish-msg" class="dash-status" style="margin:0;"></span>
+          </div>
+        </section>
+
+        <!-- Published Vlogs -->
+        <section class="dash-card">
+          <span class="mono-tag">PUBLISHED VLOGS</span>
+          <h2>Manage Videos</h2>
+          <div id="dash-videos-list" class="dash-list"></div>
+        </section>
+
+        <!-- Creator Moderation: Comments + Real Identifiers -->
+        <section class="dash-card">
+          <span class="mono-tag">CREATOR-ONLY MODERATION · VERIFIED SIGN-IN LOGS</span>
+          <h2>All Comments &amp; Authors</h2>
+          <div id="dash-comments-list" class="dash-list"></div>
+        </section>
+
+        <!-- Signed-in Accounts -->
+        <section class="dash-card">
+          <span class="mono-tag">ACTIVE SESSIONS</span>
+          <h2>Signed-In Viewers</h2>
+          <div id="dash-sessions-list" class="dash-list"></div>
+        </section>
+      </div>
+    </main>
+
+    <script>
+      const TOKEN_KEY = "gn_creator_token";
+      let creatorToken = localStorage.getItem(TOKEN_KEY) || "";
+
+      const $ = (id) => document.getElementById(id);
+      const esc = (s) => String(s || "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" }[c]));
+
+      async function api(path, opts = {}) {
+        const headers = Object.assign({}, opts.headers || {});
+        if (creatorToken) headers["X-Creator-Token"] = creatorToken;
+        return fetch(path, Object.assign({}, opts, { headers }));
+      }
+
+      function uploadStreaming(file, targetInputId) {
+        return new Promise((resolve, reject) => {
+          const xhr = new XMLHttpRequest();
+          const progWrap = $("upload-progress");
+          const progBar = $("upload-progress-bar");
+          progWrap.style.display = "block";
+          progBar.style.width = "0%";
+          xhr.open("POST", "/api/creator/upload-file?name=" + encodeURIComponent(file.name));
+          xhr.setRequestHeader("X-Creator-Token", creatorToken);
+          xhr.upload.onprogress = (e) => {
+            if (e.lengthComputable) {
+              progBar.style.width = Math.round((e.loaded / e.total) * 100) + "%";
+            }
+          };
+          xhr.onload = () => {
+            if (xhr.status >= 200 && xhr.status < 300) {
+              const data = JSON.parse(xhr.responseText);
+              $(targetInputId).value = data.url;
+              resolve(data.url);
+            } else {
+              reject(new Error("Upload failed"));
+            }
+          };
+          xhr.onerror = () => reject(new Error("Network error during upload"));
+          xhr.send(file);
+        });
+      }
+
+      async function loadOverview() {
+        if (!creatorToken) return showGate(true);
+        const res = await api("/api/creator/overview");
+        if (!res.ok) {
+          creatorToken = "";
+          localStorage.removeItem(TOKEN_KEY);
+          return showGate(true);
+        }
+        showGate(false);
+        const data = await res.json();
+        const videos = (data.videosData && data.videosData.videos) || [];
+        $("dash-videos-list").innerHTML = videos.length
+          ? videos.map((v) => `
+            <div class="dash-item">
+              <div>
+                <strong>${esc(v.number)} · ${esc(v.title)}</strong>
+                <div class="dash-item__meta">${esc(v.slug)} · ${esc(v.duration)} · ${esc(v.publishedAt || "")}</div>
+                <div style="font-size:13px;color:#363d49;margin-top:4px;">${esc(v.subtitle)}</div>
+                <div class="dash-item__meta" style="margin-top:4px;">4K: ${esc(v.landscape4k)}</div>
+              </div>
+              <button type="button" class="dash-btn dash-btn--danger" onclick="deleteVideo('${esc(v.slug)}')">Delete</button>
+            </div>`).join("")
+          : `<p class="dash-status">No vlogs published yet.</p>`;
+
+        const comments = data.comments || [];
+        $("dash-comments-list").innerHTML = comments.length
+          ? comments.map((c) => `
+            <div class="dash-item">
+              <div>
+                <strong>@${esc(c.handle)}</strong>
+                <span class="dash-item__meta"> · Account: ${esc(c.identifier)} · Video: ${esc(c.slug)}</span>
+                <p style="margin:6px 0 0;font-size:13.5px;">${esc(c.text)}</p>
+              </div>
+              <button type="button" class="dash-btn dash-btn--danger" onclick="deleteComment(${Number(c.id)})">Delete</button>
+            </div>`).join("")
+          : `<p class="dash-status">No comments yet.</p>`;
+
+        const sessions = data.sessions || [];
+        $("dash-sessions-list").innerHTML = sessions.length
+          ? sessions.map((s) => `
+            <div class="dash-item">
+              <div><strong>@${esc(s.handle)}</strong> <span class="dash-item__meta">· ${esc(s.identifier)}</span></div>
+            </div>`).join("")
+          : `<p class="dash-status">No active signed-in sessions.</p>`;
+      }
+
+      function showGate(locked) {
+        $("gate-card").hidden = !locked;
+        $("dash-content").hidden = locked;
+        $("btn-creator-logout").hidden = locked;
+      }
+
+      window.deleteVideo = async (slug) => {
+        await api("/api/creator/videos/delete", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ slug }),
+        });
+        loadOverview();
+      };
+
+      window.deleteComment = async (id) => {
+        await api("/api/creator/comments/delete", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id }),
+        });
+        loadOverview();
+      };
+
+      $("btn-creator-login").onclick = async () => {
+        const password = $("creator-pass").value;
+        const res = await fetch("/api/creator/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ password }),
+        });
+        if (!res.ok) {
+          $("gate-msg").textContent = "Invalid creator key.";
+          return;
+        }
+        const data = await res.json();
+        creatorToken = data.token;
+        localStorage.setItem(TOKEN_KEY, creatorToken);
+        $("gate-msg").textContent = "";
+        loadOverview();
+      };
+
+      $("btn-creator-logout").onclick = async () => {
+        await api("/api/creator/logout", { method: "POST" });
+        creatorToken = "";
+        localStorage.removeItem(TOKEN_KEY);
+        showGate(true);
+      };
+
+      $("btn-publish-vlog").onclick = async () => {
+        const msg = $("publish-msg");
+        try {
+          const f4k = $("file-video-4k").files[0];
+          const fhd = $("file-video-hd").files[0];
+          const fp = $("file-poster").files[0];
+          if (f4k) { msg.textContent = "Uploading 4K video…"; await uploadStreaming(f4k, "v-url-4k"); }
+          if (fhd) { msg.textContent = "Uploading HD video…"; await uploadStreaming(fhd, "v-url-hd"); }
+          if (fp) { msg.textContent = "Uploading cover image…"; await uploadStreaming(fp, "v-poster"); }
+
+          msg.textContent = "Saving vlog…";
+          const res = await api("/api/creator/videos", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              title: $("v-title").value.trim(),
+              slug: $("v-slug").value.trim(),
+              subtitle: $("v-desc").value.trim(),
+              duration: $("v-duration").value.trim() || "05:00",
+              publishedAt: $("v-date").value.trim(),
+              landscape4k: $("v-url-4k").value.trim(),
+              landscapeHd: $("v-url-hd").value.trim(),
+              posterLandscape: $("v-poster").value.trim(),
+            }),
+          });
+          if (!res.ok) {
+            msg.textContent = "Failed to save (title required).";
+            return;
+          }
+          msg.textContent = "Published live!";
+          $("upload-progress").style.display = "none";
+          loadOverview();
+        } catch (err) {
+          msg.textContent = err.message || "Upload failed.";
+        }
+      };
+
+      loadOverview();
+    </script>
+  </body>
+</html>

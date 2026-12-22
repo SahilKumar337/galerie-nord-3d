@@ -142,6 +142,12 @@ struct AppState {
     header_hidden: bool,
     auth_token: Option<String>,
     auth_handle: Option<String>,
+    auth_email: Option<String>,
+    auth_comment_count: usize,
+    notif_dismissed: bool,
+    known_video_slugs: Vec<String>,
+    supabase_url: String,
+    supabase_anon_key: String,
     last_near_end: bool,
     last_films_glass: bool,
     last_about_glass: bool,
@@ -231,6 +237,9 @@ impl AppState {
         let init_sec = EXHIBITION_WORKS[0].secondary_tint_rgb;
         let saved_token = storage_get(&window, "gn_auth_token");
         let saved_handle = storage_get(&window, "gn_auth_handle");
+        let saved_email = storage_get(&window, "gn_auth_email");
+        let notif_dismissed = storage_get(&window, "gn_notif_dismissed").is_some();
+        let must_sign_in = saved_token.is_none();
         let mut app = Self {
             window,
             document,
@@ -271,10 +280,16 @@ impl AppState {
             dev_orbit: Spring::new(0.0, 0.90, 0.44),
             expanded_card: None,
             expanded_dev: None,
-            auth_open: false,
+            auth_open: must_sign_in,
             header_hidden: false,
             auth_token: saved_token,
             auth_handle: saved_handle,
+            auth_email: saved_email,
+            auth_comment_count: 0,
+            notif_dismissed,
+            known_video_slugs: Vec::new(),
+            supabase_url: String::new(),
+            supabase_anon_key: String::new(),
             last_near_end: false,
             last_films_glass: false,
             last_about_glass: false,
@@ -810,6 +825,97 @@ impl AppState {
                 "@{}",
                 self.auth_handle.as_deref().unwrap_or("Viewer")
             )));
+        }
+        if let Some(close_btn) = self
+            .document
+            .get_element_by_id("btn-close-auth")
+            .and_then(|e| e.dyn_into::<HtmlElement>().ok())
+        {
+            close_btn.set_hidden(!signed_in);
+        }
+        if let Some(kicker) = self.document.get_element_by_id("auth-sheet-kicker") {
+            kicker.set_text_content(Some(if signed_in {
+                "YOUR PROFILE · ANONYMOUS ALIAS"
+            } else {
+                "SIGN IN · REQUIRED TO ENTER"
+            }));
+        }
+        if let Some(title) = self.document.get_element_by_id("auth-sheet-title") {
+            title.set_text_content(Some(if signed_in {
+                "Your Account & Privacy"
+            } else {
+                "Join the Conversation"
+            }));
+        }
+        if let Some(copy) = self.document.get_element_by_id("auth-sheet-copy") {
+            copy.set_text_content(Some(if signed_in {
+                "Your personal email stays private. Other visitors only see your anonymous handle."
+            } else {
+                "Sign in with Google or your email to continue. You receive an auto-assigned anonymous handle so other viewers only see your alias—never your personal details."
+            }));
+        }
+        if let Some(av) = self.document.get_element_by_id("profile-avatar") {
+            let initial = self
+                .auth_handle
+                .as_deref()
+                .and_then(|h| h.chars().next())
+                .unwrap_or('V')
+                .to_uppercase()
+                .to_string();
+            av.set_text_content(Some(&initial));
+        }
+        if let Some(em) = self.document.get_element_by_id("profile-email") {
+            em.set_text_content(Some(self.auth_email.as_deref().unwrap_or("Verified")));
+        }
+        if let Some(cc) = self.document.get_element_by_id("profile-comment-count") {
+            cc.set_text_content(Some(&self.auth_comment_count.to_string()));
+        }
+        let perm = notification_permission(&self.window);
+        let need_notif_gate = signed_in
+            && !self.auth_open
+            && !self.notif_dismissed
+            && perm != "granted"
+            && perm != "unsupported";
+        if let Some(nsheet) = self.document.get_element_by_id("notif-sheet") {
+            let _ = nsheet.set_attribute("data-open", if need_notif_gate { "true" } else { "false" });
+            let _ = nsheet.set_attribute("aria-hidden", if need_notif_gate { "false" } else { "true" });
+        }
+        if let Some(copy) = self.document.get_element_by_id("notif-gate-copy") {
+            copy.set_text_content(Some(if perm == "denied" {
+                "Notifications are currently blocked in your browser. Open the lock or site-settings icon in your address bar, set Notifications to Allow, and click Recheck Permission."
+            } else {
+                "Allow notifications so you receive an instant alert whenever a new vlog is published. Please allow notifications to continue."
+            }));
+        }
+        if let Some(allow_btn) = self
+            .document
+            .get_element_by_id("btn-gate-allow-notif")
+            .and_then(|e| e.dyn_into::<HtmlElement>().ok())
+        {
+            allow_btn.set_hidden(perm == "denied");
+        }
+        if let Some(recheck_btn) = self
+            .document
+            .get_element_by_id("btn-gate-recheck-notif")
+            .and_then(|e| e.dyn_into::<HtmlElement>().ok())
+        {
+            recheck_btn.set_hidden(perm != "denied");
+        }
+        if let Some(ns) = self.document.get_element_by_id("profile-notif-status") {
+            let txt = match perm.as_str() {
+                "granted" => "Enabled — you'll be notified on new vlogs",
+                "denied" => "Blocked in browser settings",
+                "unsupported" => "Not supported in this browser",
+                _ => "Off — tap Allow for new vlog alerts",
+            };
+            ns.set_text_content(Some(txt));
+        }
+        if let Some(nb) = self
+            .document
+            .get_element_by_id("btn-enable-notif")
+            .and_then(|e| e.dyn_into::<HtmlElement>().ok())
+        {
+            nb.set_hidden(perm == "granted" || perm == "unsupported");
         }
     }
 
@@ -1672,10 +1778,8 @@ impl AppState {
                     }
                     let _ = pill.class_list().add_1("is-visible");
                 } else if let Some(h) = self.hovered_card {
-                    let title = if !self.video_state.items.is_empty() {
-                        self.video_state.items[h % self.video_state.items.len()]
-                            .title
-                            .as_str()
+                    let title = if h == 0 && !self.video_state.items.is_empty() {
+                        self.video_state.items[0].title.as_str()
                     } else {
                         EXHIBITION_WORKS[h].title
                     };
@@ -1833,6 +1937,20 @@ fn fetch_server_videos(state: Rc<RefCell<AppState>>) {
                         if let Some(json_str) = txt.as_string() {
                             if let Ok(mut s) = st_text.try_borrow_mut() {
                                 s.video_state.parse_and_update(&json_str);
+                                let new_slugs: Vec<String> =
+                                    s.video_state.items.iter().map(|v| v.slug.clone()).collect();
+                                if !s.known_video_slugs.is_empty() {
+                                    for item in &s.video_state.items {
+                                        if !s.known_video_slugs.contains(&item.slug) {
+                                            fire_vlog_notification(
+                                                &s.window,
+                                                &item.title,
+                                                &item.poster_landscape,
+                                            );
+                                        }
+                                    }
+                                }
+                                s.known_video_slugs = new_slugs;
                                 s.sync_cinema_stage_dom();
                                 s.last_progress_key.clear();
                                 s.sync_scroll_feedback();
@@ -1871,6 +1989,20 @@ fn fetch_static_manifest(state: Rc<RefCell<AppState>>) {
                         if let Some(json_str) = txt.as_string() {
                             if let Ok(mut s) = st_text.try_borrow_mut() {
                                 s.video_state.parse_and_update(&json_str);
+                                let new_slugs: Vec<String> =
+                                    s.video_state.items.iter().map(|v| v.slug.clone()).collect();
+                                if !s.known_video_slugs.is_empty() {
+                                    for item in &s.video_state.items {
+                                        if !s.known_video_slugs.contains(&item.slug) {
+                                            fire_vlog_notification(
+                                                &s.window,
+                                                &item.title,
+                                                &item.poster_landscape,
+                                            );
+                                        }
+                                    }
+                                }
+                                s.known_video_slugs = new_slugs;
                                 s.sync_cinema_stage_dom();
                                 s.last_progress_key.clear();
                                 s.sync_scroll_feedback();
@@ -2050,8 +2182,283 @@ fn fetch_comments_for_active(state: Rc<RefCell<AppState>>) {
     on_resp.forget();
 }
 
+fn notification_permission(window: &Window) -> String {
+    let Ok(notif) = js_sys::Reflect::get(window, &JsValue::from_str("Notification")) else {
+        return "unsupported".into();
+    };
+    if notif.is_null() || notif.is_undefined() {
+        return "unsupported".into();
+    }
+    js_sys::Reflect::get(&notif, &JsValue::from_str("permission"))
+        .ok()
+        .and_then(|v| v.as_string())
+        .unwrap_or_else(|| "default".into())
+}
+
+fn request_notification_permission(state: Rc<RefCell<AppState>>) {
+    let window = { state.borrow().window.clone() };
+    let Ok(notif) = js_sys::Reflect::get(&window, &JsValue::from_str("Notification")) else {
+        return;
+    };
+    let Ok(req_fn) = js_sys::Reflect::get(&notif, &JsValue::from_str("requestPermission"))
+        .and_then(|v| v.dyn_into::<js_sys::Function>())
+    else {
+        return;
+    };
+    if let Ok(prom_val) = req_fn.call0(&notif) {
+        if let Ok(prom) = prom_val.dyn_into::<js_sys::Promise>() {
+            let st_ok = state.clone();
+            let cb = Closure::wrap(Box::new(move |_: JsValue| {
+                if let Ok(s) = st_ok.try_borrow() {
+                    s.sync_auth_dom();
+                }
+            }) as Box<dyn FnMut(JsValue)>);
+            let _ = prom.then(&cb);
+            cb.forget();
+        }
+    }
+}
+
+fn fire_vlog_notification(window: &Window, title: &str, poster: &str) {
+    if notification_permission(window) != "granted" {
+        return;
+    }
+    let Ok(notif_ctor) = js_sys::Reflect::get(window, &JsValue::from_str("Notification"))
+        .and_then(|v| v.dyn_into::<js_sys::Function>())
+    else {
+        return;
+    };
+    let opts = js_sys::Object::new();
+    let _ = js_sys::Reflect::set(&opts, &JsValue::from_str("body"), &JsValue::from_str(title));
+    if !poster.is_empty() {
+        let _ = js_sys::Reflect::set(&opts, &JsValue::from_str("icon"), &JsValue::from_str(poster));
+    }
+    let args = js_sys::Array::of2(&JsValue::from_str("New Vlog Published"), &opts);
+    let _ = js_sys::Reflect::construct(&notif_ctor, &args);
+}
+
+fn fetch_user_profile(state: Rc<RefCell<AppState>>) {
+    let (window, token) = {
+        let s = state.borrow();
+        (s.window.clone(), s.auth_token.clone())
+    };
+    let Some(tok) = token else {
+        return;
+    };
+    let init = web_sys::RequestInit::new();
+    init.set_method("GET");
+    let headers = js_sys::Object::new();
+    let _ = js_sys::Reflect::set(
+        &headers,
+        &JsValue::from_str("Authorization"),
+        &JsValue::from_str(&format!("Bearer {}", tok)),
+    );
+    init.set_headers(&headers);
+    let promise = window.fetch_with_str_and_init("/api/auth/me", &init);
+    let st_ok = state.clone();
+    let on_resp = Closure::wrap(Box::new(move |val: JsValue| {
+        if let Ok(resp) = val.dyn_into::<Response>() {
+            let status = resp.status();
+            if status == 401 {
+                if let Ok(mut s) = st_ok.try_borrow_mut() {
+                    storage_remove(&s.window, "gn_auth_token");
+                    storage_remove(&s.window, "gn_auth_handle");
+                    storage_remove(&s.window, "gn_auth_email");
+                    s.auth_token = None;
+                    s.auth_handle = None;
+                    s.auth_email = None;
+                    s.auth_open = true;
+                    s.sync_hud_dom();
+                }
+                return;
+            }
+            if resp.ok() {
+                if let Ok(tp) = resp.text() {
+                    let st_t = st_ok.clone();
+                    let on_text = Closure::wrap(Box::new(move |txt: JsValue| {
+                        let s_txt = txt.as_string().unwrap_or_default();
+                        if let Ok(mut s) = st_t.try_borrow_mut() {
+                            if let Some(h) = extract_json_str_client(&s_txt, "handle") {
+                                storage_set(&s.window, "gn_auth_handle", &h);
+                                s.auth_handle = Some(h);
+                            }
+                            if let Some(em) = extract_json_str_client(&s_txt, "email") {
+                                storage_set(&s.window, "gn_auth_email", &em);
+                                s.auth_email = Some(em);
+                            }
+                            if let Some(cnt_pos) = s_txt.find("\"commentCount\":") {
+                                let digits: String = s_txt[cnt_pos + 15..]
+                                    .chars()
+                                    .skip_while(|c| c.is_whitespace())
+                                    .take_while(|c| c.is_ascii_digit())
+                                    .collect();
+                                if let Ok(n) = digits.parse::<usize>() {
+                                    s.auth_comment_count = n;
+                                }
+                            }
+                            s.sync_auth_dom();
+                        }
+                    }) as Box<dyn FnMut(JsValue)>);
+                    let _ = tp.then(&on_text);
+                    on_text.forget();
+                }
+            }
+        }
+    }) as Box<dyn FnMut(JsValue)>);
+    let _ = promise.then(&on_resp);
+    on_resp.forget();
+}
+
+fn fetch_public_config(state: Rc<RefCell<AppState>>) {
+    let window = { state.borrow().window.clone() };
+    let promise = window.fetch_with_str("/api/config");
+    let st_ok = state.clone();
+    let on_resp = Closure::wrap(Box::new(move |val: JsValue| {
+        if let Ok(resp) = val.dyn_into::<Response>() {
+            if resp.ok() {
+                if let Ok(tp) = resp.text() {
+                    let st_t = st_ok.clone();
+                    let on_text = Closure::wrap(Box::new(move |txt: JsValue| {
+                        let s_txt = txt.as_string().unwrap_or_default();
+                        if let Ok(mut s) = st_t.try_borrow_mut() {
+                            if let Some(u) = extract_json_str_client(&s_txt, "supabaseUrl") {
+                                s.supabase_url = u;
+                            }
+                            if let Some(k) = extract_json_str_client(&s_txt, "supabaseAnonKey") {
+                                s.supabase_anon_key = k;
+                            }
+                        }
+                    }) as Box<dyn FnMut(JsValue)>);
+                    let _ = tp.then(&on_text);
+                    on_text.forget();
+                }
+            }
+        }
+    }) as Box<dyn FnMut(JsValue)>);
+    let _ = promise.then(&on_resp);
+    on_resp.forget();
+}
+
+fn check_oauth_hash_callback(state: Rc<RefCell<AppState>>) {
+    let (window, doc, hash) = {
+        let s = state.borrow();
+        let loc = js_sys::Reflect::get(&s.window, &JsValue::from_str("location")).ok();
+        let h = loc
+            .and_then(|l| js_sys::Reflect::get(&l, &JsValue::from_str("hash")).ok())
+            .and_then(|v| v.as_string())
+            .unwrap_or_default();
+        (s.window.clone(), s.document.clone(), h)
+    };
+    if !hash.contains("access_token=") {
+        return;
+    }
+    let clean = hash.trim_start_matches('#');
+    let mut access_token = None;
+    for pair in clean.split('&') {
+        if let Some((k, v)) = pair.split_once('=') {
+            if k == "access_token" && !v.is_empty() {
+                access_token = Some(v.to_string());
+                break;
+            }
+        }
+    }
+    let Some(sb_tok) = access_token else {
+        return;
+    };
+
+    // Strip #access_token=... from the URL bar right away
+    if let Ok(hist) = js_sys::Reflect::get(&window, &JsValue::from_str("history")) {
+        if let Ok(replace_fn) = js_sys::Reflect::get(&hist, &JsValue::from_str("replaceState"))
+            .and_then(|v| v.dyn_into::<js_sys::Function>())
+        {
+            let _ = replace_fn.call3(&hist, &JsValue::NULL, &JsValue::from_str(""), &JsValue::from_str("/"));
+        }
+    }
+
+    let init = web_sys::RequestInit::new();
+    init.set_method("POST");
+    let headers = js_sys::Object::new();
+    let _ = js_sys::Reflect::set(
+        &headers,
+        &JsValue::from_str("Authorization"),
+        &JsValue::from_str(&format!("Bearer {}", sb_tok)),
+    );
+    init.set_headers(&headers);
+
+    let promise = window.fetch_with_str_and_init("/api/auth/supabase", &init);
+    let st_ok = state.clone();
+    let doc_ok = doc.clone();
+    let on_resp = Closure::wrap(Box::new(move |val: JsValue| {
+        if let Ok(resp) = val.dyn_into::<Response>() {
+            let ok = resp.ok();
+            if let Ok(tp) = resp.text() {
+                let st_t = st_ok.clone();
+                let doc_t = doc_ok.clone();
+                let on_text = Closure::wrap(Box::new(move |txt: JsValue| {
+                    let s_txt = txt.as_string().unwrap_or_default();
+                    if ok {
+                        if let (Some(token), Some(handle)) = (
+                            extract_json_str_client(&s_txt, "token"),
+                            extract_json_str_client(&s_txt, "handle"),
+                        ) {
+                            let email = extract_json_str_client(&s_txt, "email");
+                            if let Ok(mut s) = st_t.try_borrow_mut() {
+                                storage_set(&s.window, "gn_auth_token", &token);
+                                storage_set(&s.window, "gn_auth_handle", &handle);
+                                if let Some(ref em) = email {
+                                    storage_set(&s.window, "gn_auth_email", em);
+                                }
+                                s.auth_token = Some(token);
+                                s.auth_handle = Some(handle);
+                                s.auth_email = email;
+                                s.auth_open = false;
+                                s.sync_hud_dom();
+                            }
+                            set_feedback(&doc_t, "auth-feedback", "");
+                            set_feedback(&doc_t, "comment-feedback", "");
+                            if notification_permission(&st_t.borrow().window) == "default" {
+                                request_notification_permission(st_t.clone());
+                            }
+                        }
+                    } else {
+                        set_feedback(&doc_t, "auth-feedback", "Google sign-in verification failed.");
+                    }
+                }) as Box<dyn FnMut(JsValue)>);
+                let _ = tp.then(&on_text);
+                on_text.forget();
+            }
+        }
+    }) as Box<dyn FnMut(JsValue)>);
+    let _ = promise.then(&on_resp);
+    on_resp.forget();
+}
+
+fn start_google_oauth(state: Rc<RefCell<AppState>>) {
+    let (window, doc, sb_url) = {
+        let s = state.borrow();
+        (s.window.clone(), s.document.clone(), s.supabase_url.clone())
+    };
+    if sb_url.is_empty() {
+        set_feedback(&doc, "auth-feedback", "Supabase URL not configured in .env yet.");
+        return;
+    }
+    let origin = js_sys::Reflect::get(&window, &JsValue::from_str("location"))
+        .ok()
+        .and_then(|l| js_sys::Reflect::get(&l, &JsValue::from_str("origin")).ok())
+        .and_then(|v| v.as_string())
+        .unwrap_or_else(|| "http://localhost:4173".to_string());
+    let auth_url = format!(
+        "{}/auth/v1/authorize?provider=google&redirect_to={}/",
+        sb_url.trim_end_matches('/'),
+        origin
+    );
+    if let Ok(loc) = js_sys::Reflect::get(&window, &JsValue::from_str("location")) {
+        let _ = js_sys::Reflect::set(&loc, &JsValue::from_str("href"), &JsValue::from_str(&auth_url));
+    }
+}
+
 fn submit_auth_login(state: Rc<RefCell<AppState>>) {
-    let (window, doc, identifier) = {
+    let (window, doc, identifier, sb_url, sb_key) = {
         let s = state.borrow();
         let val = s
             .document
@@ -2059,10 +2466,58 @@ fn submit_auth_login(state: Rc<RefCell<AppState>>) {
             .and_then(|e| e.dyn_into::<HtmlInputElement>().ok())
             .map(|i| i.value().trim().to_string())
             .unwrap_or_default();
-        (s.window.clone(), s.document.clone(), val)
+        (
+            s.window.clone(),
+            s.document.clone(),
+            val,
+            s.supabase_url.clone(),
+            s.supabase_anon_key.clone(),
+        )
     };
-    if identifier.len() < 3 {
-        set_feedback(&doc, "auth-feedback", "Please enter a valid email or phone number.");
+    if !identifier.contains('@') || identifier.len() < 5 {
+        set_feedback(&doc, "auth-feedback", "Please enter a valid email address.");
+        return;
+    }
+    // Real email verification via Supabase Magic Link when configured
+    if !sb_url.is_empty() && !sb_key.is_empty() {
+        set_feedback(&doc, "auth-feedback", "Sending verification link…");
+        let origin = js_sys::Reflect::get(&window, &JsValue::from_str("location"))
+            .ok()
+            .and_then(|l| js_sys::Reflect::get(&l, &JsValue::from_str("origin")).ok())
+            .and_then(|v| v.as_string())
+            .unwrap_or_else(|| "http://localhost:4173".to_string());
+        let otp_url = format!("{}/auth/v1/otp", sb_url.trim_end_matches('/'));
+        let body = format!(
+            "{{\"email\":\"{}\",\"create_user\":true,\"options\":{{\"emailRedirectTo\":\"{}/\"}}}}",
+            json_escape_client(&identifier),
+            json_escape_client(&origin)
+        );
+        let init = web_sys::RequestInit::new();
+        init.set_method("POST");
+        init.set_body(&JsValue::from_str(&body));
+        let headers = js_sys::Object::new();
+        let _ = js_sys::Reflect::set(&headers, &JsValue::from_str("Content-Type"), &JsValue::from_str("application/json"));
+        let _ = js_sys::Reflect::set(&headers, &JsValue::from_str("apikey"), &JsValue::from_str(&sb_key));
+        init.set_headers(&headers);
+
+        let promise = window.fetch_with_str_and_init(&otp_url, &init);
+        let doc_ok = doc.clone();
+        let doc_err = doc.clone();
+        let on_resp = Closure::wrap(Box::new(move |val: JsValue| {
+            if let Ok(resp) = val.dyn_into::<Response>() {
+                if resp.ok() {
+                    set_feedback(&doc_ok, "auth-feedback", "Check your email inbox and click the sign-in link.");
+                } else {
+                    set_feedback(&doc_ok, "auth-feedback", "Could not send link. Try again or use Google.");
+                }
+            }
+        }) as Box<dyn FnMut(JsValue)>);
+        let on_fail = Closure::wrap(Box::new(move |_e: JsValue| {
+            set_feedback(&doc_err, "auth-feedback", "Could not reach Supabase Auth.");
+        }) as Box<dyn FnMut(JsValue)>);
+        let _ = promise.then2(&on_resp, &on_fail);
+        on_resp.forget();
+        on_fail.forget();
         return;
     }
     set_feedback(&doc, "auth-feedback", "Signing in…");
@@ -2095,16 +2550,24 @@ fn submit_auth_login(state: Rc<RefCell<AppState>>) {
                             extract_json_str_client(&s_txt, "token"),
                             extract_json_str_client(&s_txt, "handle"),
                         ) {
+                            let email = extract_json_str_client(&s_txt, "email");
                             if let Ok(mut s) = st_t.try_borrow_mut() {
                                 storage_set(&s.window, "gn_auth_token", &token);
                                 storage_set(&s.window, "gn_auth_handle", &handle);
+                                if let Some(ref em) = email {
+                                    storage_set(&s.window, "gn_auth_email", em);
+                                }
                                 s.auth_token = Some(token);
                                 s.auth_handle = Some(handle);
+                                s.auth_email = email;
                                 s.auth_open = false;
                                 s.sync_hud_dom();
                             }
                             set_feedback(&doc_t, "auth-feedback", "");
                             set_feedback(&doc_t, "comment-feedback", "");
+                            if notification_permission(&st_t.borrow().window) == "default" {
+                                request_notification_permission(st_t.clone());
+                            }
                         }
                     } else {
                         let err = extract_json_str_client(&s_txt, "error")
@@ -2130,8 +2593,12 @@ fn submit_auth_logout(state: Rc<RefCell<AppState>>) {
         let mut s = state.borrow_mut();
         storage_remove(&s.window, "gn_auth_token");
         storage_remove(&s.window, "gn_auth_handle");
+        storage_remove(&s.window, "gn_auth_email");
         let tok = s.auth_token.take();
         s.auth_handle = None;
+        s.auth_email = None;
+        s.auth_comment_count = 0;
+        s.auth_open = true;
         s.sync_hud_dom();
         (s.window.clone(), tok)
     };
@@ -2214,6 +2681,10 @@ fn submit_comment(state: Rc<RefCell<AppState>>) {
                     input.set_value("");
                 }
                 set_feedback(&doc_ok, "comment-feedback", "Posted.");
+                if let Ok(mut s) = st_ok.try_borrow_mut() {
+                    s.auth_comment_count += 1;
+                    s.sync_auth_dom();
+                }
                 fetch_comments_for_active(st_ok.clone());
             } else {
                 set_feedback(&doc_ok, "comment-feedback", "Please sign in again to post.");
@@ -2263,6 +2734,11 @@ pub fn start() -> Result<(), JsValue> {
             }
         }
     }
+
+    // Load public Supabase config, refresh profile, & handle OAuth / Email link redirect callback
+    fetch_public_config(state.clone());
+    fetch_user_profile(state.clone());
+    check_oauth_hash_callback(state.clone());
 
     // Fetch live posted films immediately + poll cleanly for new uploads while viewing
     fetch_server_videos(state.clone());
@@ -2511,16 +2987,15 @@ pub fn start() -> Result<(), JsValue> {
                         if let Some(hit_dev) = s.hovered_dev {
                             s.open_inspect_dev(hit_dev);
                         } else if let Some(hit) = s.hovered_card {
-                            let v_len = s.video_state.items.len();
-                            if v_len > 0 {
-                                s.video_state.active_index = hit % v_len;
+                            if hit == 0 {
+                                s.video_state.active_index = 0;
+                                s.video_state.is_playing = true;
+                                s.enter_films();
+                                drop(s);
+                                fetch_comments_for_active(st.clone());
+                                schedule_frame(st.clone());
+                                return;
                             }
-                            s.video_state.is_playing = true;
-                            s.enter_films();
-                            drop(s);
-                            fetch_comments_for_active(st.clone());
-                            schedule_frame(st.clone());
-                            return;
                         }
                     }
                 } else if !s.is_any_expanded() && s.view_mode != ViewMode::Films && s.view_mode != ViewMode::About {
@@ -2730,7 +3205,7 @@ pub fn start() -> Result<(), JsValue> {
                     "Escape" => {
                         if s.is_any_expanded() {
                             s.close_inspect();
-                        } else if s.auth_open {
+                        } else if s.auth_open && s.auth_token.is_some() {
                             s.auth_open = false;
                             s.sync_hud_dom();
                         } else if s.view_mode == ViewMode::Films {
@@ -2829,15 +3304,14 @@ pub fn start() -> Result<(), JsValue> {
             if let Ok(mut s) = st.try_borrow_mut() {
                 if let Some(fb_idx_str) = btn.get_attribute("data-fb-card") {
                     if let Ok(idx) = fb_idx_str.parse::<usize>() {
-                        let v_len = s.video_state.items.len();
-                        if v_len > 0 {
-                            s.video_state.active_index = idx % v_len;
+                        if idx == 0 {
+                            s.video_state.active_index = 0;
+                            s.video_state.is_playing = true;
+                            s.enter_films();
+                            drop(s);
+                            fetch_comments_for_active(st.clone());
+                            schedule_frame(st.clone());
                         }
-                        s.video_state.is_playing = true;
-                        s.enter_films();
-                        drop(s);
-                        fetch_comments_for_active(st.clone());
-                        schedule_frame(st.clone());
                         return;
                     }
                 } else if let Some(film_str) = btn.get_attribute("data-film-index") {
@@ -2951,12 +3425,37 @@ pub fn start() -> Result<(), JsValue> {
                             s.zoom_spring.target = (s.zoom_spring.target - 0.24).clamp(1.0, 2.40)
                         }
                         "toggle-auth" => {
-                            s.auth_open = !s.auth_open;
-                            s.sync_hud_dom();
+                            if s.auth_token.is_some() {
+                                s.auth_open = !s.auth_open;
+                                s.sync_hud_dom();
+                            } else {
+                                s.auth_open = true;
+                                s.sync_hud_dom();
+                            }
                         }
                         "close-auth" => {
-                            s.auth_open = false;
-                            s.sync_hud_dom();
+                            if s.auth_token.is_some() {
+                                s.auth_open = false;
+                                s.sync_hud_dom();
+                            }
+                        }
+                        "enable-notifications" => {
+                            drop(s);
+                            request_notification_permission(st.clone());
+                            return;
+                        }
+                        "dismiss-notifications" => {
+                            storage_set(&s.window, "gn_notif_dismissed", "1");
+                            s.notif_dismissed = true;
+                            s.sync_auth_dom();
+                        }
+                        "recheck-notifications" => {
+                            s.sync_auth_dom();
+                        }
+                        "auth-google" => {
+                            drop(s);
+                            start_google_oauth(st.clone());
+                            return;
                         }
                         "submit-auth" => {
                             drop(s);

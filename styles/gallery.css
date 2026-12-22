@@ -1056,11 +1056,44 @@ liquid-glass:not([data-renderer='webgl']) [glass] {
     0 24px 64px rgba(14, 18, 28, 0.16) !important;
 }
 
+.auth-providers {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.auth-google-btn {
+  width: 100%;
+  min-height: 44px;
+  gap: 10px;
+  background: #ffffff;
+  border: 1px solid rgba(14, 16, 20, 0.14);
+  box-shadow: 0 4px 12px rgba(14, 18, 28, 0.06);
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink-graphite);
+  opacity: 0.72;
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--grid-hairline);
+}
+
 .auth-form {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-top: 8px;
 }
 
 .auth-input {
@@ -1076,9 +1109,9 @@ liquid-glass:not([data-renderer='webgl']) [glass] {
 .auth-signed-in {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-  padding-top: 12px;
+  align-items: stretch;
+  gap: 14px;
+  padding-top: 14px;
   border-top: 1px solid var(--grid-hairline);
 }
 
@@ -1086,11 +1119,72 @@ liquid-glass:not([data-renderer='webgl']) [glass] {
   display: none;
 }
 
+.profile-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.profile-avatar {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--ink-carbon);
+  color: #fff;
+  font-weight: 600;
+  font-size: 18px;
+  flex-shrink: 0;
+}
+
+.profile-identity {
+  min-width: 0;
+}
+
 .auth-handle {
-  margin: 0;
-  font-size: 1.2rem;
+  margin: 2px 0 0;
+  font-size: 1.15rem;
   font-weight: 600;
   color: var(--ink-carbon);
+}
+
+.profile-stats {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 16px;
+  background: rgba(14, 16, 20, 0.04);
+}
+
+.profile-stat__val {
+  margin: 4px 0 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-carbon);
+  word-break: break-word;
+}
+
+.profile-notif-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 16px;
+  background: rgba(14, 16, 20, 0.04);
+}
+
+.profile-notif-btn,
+.profile-signout-btn {
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid rgba(14, 16, 20, 0.14);
+}
+
+.profile-signout-btn {
+  align-self: flex-start;
 }
 
 .cinema-description-box {

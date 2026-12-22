@@ -20,6 +20,7 @@
     <script type="module" src="/liquid-glass.js"></script>
     <link data-trunk rel="rust" data-wasm-opt="0" />
     <link data-trunk rel="css" href="styles/gallery.css" />
+    <link data-trunk rel="copy-file" href="public/dashboard.html" />
     <link data-trunk rel="copy-dir" href="public/artworks" />
     <link data-trunk rel="copy-dir" href="public/developers" />
     <link data-trunk rel="copy-dir" href="public/fonts" />
@@ -323,43 +324,108 @@
         </div>
       </aside>
 
-      <!-- Authentication Liquid Glass Sheet (Email / Phone Sign-In with Auto-Assigned Anonymous Handle) -->
-      <section id="auth-sheet" class="studio-sheet" data-open="false" aria-hidden="true" aria-label="Sign in">
+      <!-- Compulsory Sign-In & User Profile Liquid Glass Sheet -->
+      <section id="auth-sheet" class="studio-sheet" data-open="false" aria-hidden="true" aria-label="Account and profile">
         <div id="auth-panel" class="liquid-pill studio-sheet__panel auth-panel">
           <div class="studio-sheet__head">
-            <span class="mono-tag">SIGN IN · ANONYMOUS PUBLIC HANDLE</span>
-            <button type="button" class="liquid-pill liquid-action liquid-action--text" data-action="close-auth">
+            <span id="auth-sheet-kicker" class="mono-tag">SIGN IN · REQUIRED TO ENTER</span>
+            <button id="btn-close-auth" type="button" class="liquid-pill liquid-action liquid-action--text" data-action="close-auth">
               Close
             </button>
           </div>
-          <h2 class="studio-sheet__title">Join the Conversation</h2>
-          <p class="studio-sheet__copy">
-            Sign in with your email or phone number for community safety. Once signed in, you receive an auto-assigned anonymous handle so other viewers only see your alias—never your personal details.
+          <h2 id="auth-sheet-title" class="studio-sheet__title">Join the Conversation</h2>
+          <p id="auth-sheet-copy" class="studio-sheet__copy">
+            Sign in with Google or your email to continue. You receive an auto-assigned anonymous handle so other viewers only see your alias—never your personal details.
           </p>
 
-          <div id="auth-signed-out-view" class="auth-form">
-            <input
-              id="auth-identifier-input"
-              class="comment-input auth-input"
-              type="text"
-              autocomplete="email tel"
-              placeholder="Email or phone number"
-              aria-label="Email or phone number"
-            />
-            <button type="button" class="liquid-action liquid-action--text auth-submit-btn" data-action="submit-auth">
-              Continue
+          <div id="auth-signed-out-view" class="auth-providers">
+            <button type="button" class="liquid-action auth-google-btn" data-action="auth-google">
+              <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+                <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+                <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+                <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
+                <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
+              </svg>
+              <span>Continue with Google</span>
             </button>
+
+            <div class="auth-divider"><span class="mono-tag">OR EMAIL LINK</span></div>
+
+            <div class="auth-form">
+              <input
+                id="auth-identifier-input"
+                class="comment-input auth-input"
+                type="email"
+                autocomplete="email"
+                placeholder="Enter your email address"
+                aria-label="Email address"
+              />
+              <button type="button" class="liquid-action liquid-action--text auth-submit-btn" data-action="submit-auth">
+                Send Link
+              </button>
+            </div>
           </div>
 
           <div id="auth-signed-in-view" class="auth-signed-in" hidden>
-            <p class="mono-tag">SIGNED IN AS</p>
-            <p id="auth-current-handle" class="auth-handle">Quiet-Wave-100</p>
-            <button type="button" class="liquid-action liquid-action--text" data-action="logout-auth">
+            <div class="profile-header">
+              <div id="profile-avatar" class="profile-avatar" aria-hidden="true">Q</div>
+              <div class="profile-identity">
+                <span class="mono-tag">PUBLIC ANONYMOUS HANDLE</span>
+                <p id="auth-current-handle" class="auth-handle">@Quiet-Wave-100</p>
+              </div>
+            </div>
+
+            <div class="profile-stats">
+              <div class="profile-stat">
+                <span class="mono-tag">VERIFIED ACCOUNT</span>
+                <p id="profile-email" class="profile-stat__val">—</p>
+              </div>
+              <div class="profile-stat">
+                <span class="mono-tag">COMMENTS POSTED</span>
+                <p id="profile-comment-count" class="profile-stat__val">0</p>
+              </div>
+            </div>
+
+            <div class="profile-notif-row">
+              <div>
+                <span class="mono-tag">NEW VLOG NOTIFICATIONS</span>
+                <p id="profile-notif-status" class="profile-stat__val">Not enabled yet</p>
+              </div>
+              <button id="btn-enable-notif" type="button" class="liquid-action liquid-action--text profile-notif-btn" data-action="enable-notifications">
+                Allow
+              </button>
+            </div>
+
+            <button type="button" class="liquid-action liquid-action--text profile-signout-btn" data-action="logout-auth">
               Sign Out
             </button>
           </div>
 
           <p id="auth-feedback" class="comment-feedback" role="status" aria-live="polite"></p>
+        </div>
+      </section>
+
+      <!-- Compulsory New-Vlog Notification Gate (shown after Sign-In until Notifications are Granted) -->
+      <section id="notif-sheet" class="studio-sheet" data-open="false" aria-hidden="true" aria-label="Enable notifications">
+        <div class="liquid-pill studio-sheet__panel auth-panel">
+          <div class="studio-sheet__head">
+            <span class="mono-tag">NOTIFICATIONS · REQUIRED</span>
+          </div>
+          <h2 class="studio-sheet__title">Enable Vlog Alerts</h2>
+          <p id="notif-gate-copy" class="studio-sheet__copy">
+            Allow notifications so you receive an instant alert whenever a new vlog is published. Please allow notifications to continue.
+          </p>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;">
+            <button id="btn-gate-allow-notif" type="button" class="liquid-action liquid-action--text auth-submit-btn" data-action="enable-notifications">
+              Allow
+            </button>
+            <button id="btn-gate-recheck-notif" type="button" class="liquid-action liquid-action--text auth-submit-btn" data-action="recheck-notifications" hidden>
+              Recheck Permission
+            </button>
+            <button id="btn-gate-dismiss-notif" type="button" class="liquid-action liquid-action--text profile-signout-btn" data-action="dismiss-notifications">
+              Don't Allow
+            </button>
+          </div>
         </div>
       </section>
     </liquid-glass>
