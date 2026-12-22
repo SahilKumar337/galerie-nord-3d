@@ -12,9 +12,9 @@
       "posterLandscape": "/artworks/vlog-01.jpg",
       "posterPortrait": "/artworks/vlog-01.jpg",
       "landscape4k": "https://huggingface.co/datasets/divyadeepmishra/vlog/resolve/main/vlog-01-4k.mp4",
-      "landscapeHd": "https://huggingface.co/datasets/divyadeepmishra/vlog/resolve/main/vlog-01-hd.mp4",
+      "landscapeHd": "https://huggingface.co/datasets/divyadeepmishra/vlog/resolve/main/vlog-01-fast.mp4",
       "portrait4k": "https://huggingface.co/datasets/divyadeepmishra/vlog/resolve/main/vlog-01-4k.mp4",
-      "portraitHd": "https://huggingface.co/datasets/divyadeepmishra/vlog/resolve/main/vlog-01-hd.mp4"
+      "portraitHd": "https://huggingface.co/datasets/divyadeepmishra/vlog/resolve/main/vlog-01-fast.mp4"
     }
   ]
 }

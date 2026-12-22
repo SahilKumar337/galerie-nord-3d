@@ -374,9 +374,9 @@ fn default_fallback_items() -> Vec<VideoEntry> {
         poster_landscape: "/artworks/vlog-01.jpg".into(),
         poster_portrait: "/artworks/vlog-01.jpg".into(),
         landscape_4k: "https://huggingface.co/datasets/divyadeepmishra/vlog/resolve/main/vlog-01-4k.mp4".into(),
-        landscape_hd: "https://huggingface.co/datasets/divyadeepmishra/vlog/resolve/main/vlog-01-hd.mp4".into(),
+        landscape_hd: "https://huggingface.co/datasets/divyadeepmishra/vlog/resolve/main/vlog-01-fast.mp4".into(),
         portrait_4k: "https://huggingface.co/datasets/divyadeepmishra/vlog/resolve/main/vlog-01-4k.mp4".into(),
-        portrait_hd: "https://huggingface.co/datasets/divyadeepmishra/vlog/resolve/main/vlog-01-hd.mp4".into(),
+        portrait_hd: "https://huggingface.co/datasets/divyadeepmishra/vlog/resolve/main/vlog-01-fast.mp4".into(),
     }]
 }
 
