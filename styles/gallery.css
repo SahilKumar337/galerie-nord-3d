@@ -48,6 +48,10 @@
   box-sizing: border-box;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 html {
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior: none;
@@ -1205,6 +1209,21 @@ liquid-glass:not([data-renderer='webgl']) [glass] {
 
 .profile-signout-btn {
   align-self: flex-start;
+}
+
+.notif-allow-btn {
+  background: #0e1014 !important;
+  color: #ffffff !important;
+  border: 1px solid #0e1014 !important;
+  font-weight: 600;
+  box-shadow: 0 6px 18px rgba(14, 16, 20, 0.18);
+}
+
+.notif-dismiss-btn {
+  background: transparent !important;
+  color: var(--ink-graphite) !important;
+  border: 0 !important;
+  box-shadow: none !important;
 }
 
 .cinema-description-box {

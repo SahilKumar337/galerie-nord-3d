@@ -3367,6 +3367,7 @@ pub fn start() -> Result<(), JsValue> {
                     match mode.as_str() {
                         "index" => s.set_mode(ViewMode::Index),
                         "films" => {
+                            s.video_state.active_index = 0;
                             s.enter_films();
                             if let Some(c) = s.document.get_element_by_id("cinema-stage") {
                                 c.set_scroll_top(0);

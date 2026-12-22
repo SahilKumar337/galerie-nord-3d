@@ -358,50 +358,20 @@ fn html_escape(s: &str) -> String {
 }
 
 fn default_fallback_items() -> Vec<VideoEntry> {
-    vec![
-        VideoEntry {
-            slug: "solis-prism-study".into(),
-            number: "01".into(),
-            title: "Solis Prism & Amber Light".into(),
-            subtitle: "Optical refraction study across cast cadmium crystal".into(),
-            duration: "00:06".into(),
-            published_at: "22 DEC 2026 · 18:00".into(),
-            poster_landscape: "/videos/solis-prism-study-poster-landscape.jpg".into(),
-            poster_portrait: "/videos/solis-prism-study-poster-portrait.jpg".into(),
-            landscape_4k: "/videos/solis-prism-study-landscape-4k.mp4".into(),
-            landscape_hd: "/videos/solis-prism-study-landscape-hd.mp4".into(),
-            portrait_4k: "/videos/solis-prism-study-portrait-4k.mp4".into(),
-            portrait_hd: "/videos/solis-prism-study-portrait-hd.mp4".into(),
-        },
-        VideoEntry {
-            slug: "crystalline-flora-motion".into(),
-            number: "02".into(),
-            title: "Crystalline Flora — Slow Immersion".into(),
-            subtitle: "Borosilicate glass geometry in suspended obsidian fluid".into(),
-            duration: "00:06".into(),
-            published_at: "22 DEC 2026 · 18:00".into(),
-            poster_landscape: "/videos/crystalline-flora-motion-poster-landscape.jpg".into(),
-            poster_portrait: "/videos/crystalline-flora-motion-poster-portrait.jpg".into(),
-            landscape_4k: "/videos/crystalline-flora-motion-landscape-4k.mp4".into(),
-            landscape_hd: "/videos/crystalline-flora-motion-landscape-hd.mp4".into(),
-            portrait_4k: "/videos/crystalline-flora-motion-portrait-4k.mp4".into(),
-            portrait_hd: "/videos/crystalline-flora-motion-portrait-hd.mp4".into(),
-        },
-        VideoEntry {
-            slug: "dichroic-emerald-drift".into(),
-            number: "03".into(),
-            title: "Dichroic Emerald Caustics".into(),
-            subtitle: "Intersecting optical glass planes & daylight spectrum sweep".into(),
-            duration: "00:06".into(),
-            published_at: "22 DEC 2026 · 18:00".into(),
-            poster_landscape: "/videos/dichroic-emerald-drift-poster-landscape.jpg".into(),
-            poster_portrait: "/videos/dichroic-emerald-drift-poster-portrait.jpg".into(),
-            landscape_4k: "/videos/dichroic-emerald-drift-landscape-4k.mp4".into(),
-            landscape_hd: "/videos/dichroic-emerald-drift-landscape-hd.mp4".into(),
-            portrait_4k: "/videos/dichroic-emerald-drift-portrait-4k.mp4".into(),
-            portrait_hd: "/videos/dichroic-emerald-drift-portrait-hd.mp4".into(),
-        },
-    ]
+    vec![VideoEntry {
+        slug: "V_1".into(),
+        number: "01".into(),
+        title: "Chintapurani & Baglamukhi Vlog".into(),
+        subtitle: "Our trip to Chintapurani and Baglamukhi with Aniket, Sahil, and Shashwat—filled with laughs, road memories, and moments we wanted to keep close.".into(),
+        duration: "11:11".into(),
+        published_at: "22 DEC 2026 · 17:33".into(),
+        poster_landscape: "/artworks/vlog-01.jpg".into(),
+        poster_portrait: "/artworks/vlog-01.jpg".into(),
+        landscape_4k: "https://huggingface.co/datasets/divyadeepmishra/vlog/resolve/main/vlog-01-4k.mp4".into(),
+        landscape_hd: "https://huggingface.co/datasets/divyadeepmishra/vlog/resolve/main/vlog-01-hd.mp4".into(),
+        portrait_4k: "https://huggingface.co/datasets/divyadeepmishra/vlog/resolve/main/vlog-01-4k.mp4".into(),
+        portrait_hd: "https://huggingface.co/datasets/divyadeepmishra/vlog/resolve/main/vlog-01-hd.mp4".into(),
+    }]
 }
 
 fn parse_videos_json(text: &str) -> Vec<VideoEntry> {

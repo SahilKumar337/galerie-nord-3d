@@ -123,8 +123,8 @@
               playsinline
               webkit-playsinline="true"
               x-webkit-airplay="allow"
-              preload="metadata"
-              crossorigin="anonymous"
+              preload="auto"
+              poster="/artworks/vlog-01.jpg"
               muted
               loop
               autoplay
@@ -437,13 +437,13 @@
             Allow notifications so you receive an instant alert whenever a new vlog is published. Please allow notifications to continue.
           </p>
           <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;">
-            <button id="btn-gate-allow-notif" type="button" class="liquid-action liquid-action--text auth-submit-btn" data-action="enable-notifications">
+            <button id="btn-gate-allow-notif" type="button" class="liquid-action liquid-action--text notif-allow-btn" data-action="enable-notifications">
               Allow
             </button>
-            <button id="btn-gate-recheck-notif" type="button" class="liquid-action liquid-action--text auth-submit-btn" data-action="recheck-notifications" hidden>
+            <button id="btn-gate-recheck-notif" type="button" class="liquid-action liquid-action--text notif-allow-btn" data-action="recheck-notifications" hidden>
               Recheck Permission
             </button>
-            <button id="btn-gate-dismiss-notif" type="button" class="liquid-action liquid-action--text profile-signout-btn" data-action="dismiss-notifications">
+            <button id="btn-gate-dismiss-notif" type="button" class="liquid-action liquid-action--text notif-dismiss-btn" data-action="dismiss-notifications">
               Don't Allow
             </button>
           </div>
