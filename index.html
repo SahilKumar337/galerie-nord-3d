@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Galerie Nord — Optical Liquid Glass 3D Exhibition &amp; 4K Motion Archive (Rust)</title>
+    <meta
+      name="description"
+      content="An interactive 3D diagonal Liquid Glass gallery and adaptive 4K/HD architectural motion archive powered by Rust WebAssembly and @zerowing/liquid-glass."
+    />
+    <meta name="theme-color" content="#F7F8FA" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <style>
+      body { font-size: 16px; }
+      h1 { font-size: clamp(1.75rem, 2.6vw, 2.25rem); }
+      h2 { font-size: clamp(1.65rem, 2.5vw, 2.15rem); }
+    </style>
+    <link data-trunk rel="copy-file" href="node_modules/@zerowing/liquid-glass/dist/liquid-glass.js" />
+    <script type="module" src="/liquid-glass.js"></script>
+    <link data-trunk rel="rust" data-wasm-opt="0" />
+    <link data-trunk rel="css" href="styles/gallery.css" />
+    <link data-trunk rel="copy-dir" href="public/artworks" />
+    <link data-trunk rel="copy-dir" href="public/fonts" />
+    <link data-trunk rel="copy-dir" href="public/videos" />
+  </head>
+  <body>
+    <canvas id="lg-backdrop-canvas" class="lg-backdrop-canvas" aria-hidden="true"></canvas>
+
+    <!-- Full-Viewport @zerowing/liquid-glass Ray-Traced Optical Scene -->
+    <liquid-glass id="app-glass" class="app-glass" backdrop="/artworks/plate-01.jpg">
+      <!-- Floating Ray-Traced Liquid Glass Capsule Header (shared cleanly across Stills & Cinema) -->
+      <header id="main-header" class="grid-header" glass role="banner">
+        <button type="button" class="grid-cell grid-cell--brand" data-action="scroll-reset">
+          <span>GALERIE NORD</span>
+          <sup>®</sup>
+        </button>
+
+        <div class="grid-cell grid-cell--meta">
+          <span id="header-works-meta">OPTICS · 12 WORKS · 3 FILMS</span>
+        </div>
+
+        <button type="button" class="grid-cell grid-cell--nav" data-mode="films">
+          <span>FILMS</span>
+        </button>
+
+        <button type="button" class="grid-cell grid-cell--nav" data-action="toggle-studio">
+          <span>EXHIBITION</span>
+        </button>
+
+        <a class="grid-cell grid-cell--nav grid-cell--contact" href="mailto:curatorial@galerienord.dk">
+          <span>CONTACT</span>
+        </a>
+
+        <button type="button" class="grid-cell grid-cell--thumb" data-action="enter-films" aria-label="Open 4K Motion Archive">
+          <img src="/artworks/plate-10.jpg" alt="" width="48" height="36" />
+        </button>
+
+        <div class="scroll-progress-track" aria-hidden="true">
+          <div id="scroll-progress-fill" class="scroll-progress-fill"></div>
+        </div>
+      </header>
+
+      <!-- Lower Chapter: 3D Optical Liquid Glass Cascading Stills Viewport -->
+      <div id="stills-viewport" class="stills-viewport">
+        <canvas id="liquid-stage" aria-label="3D Cascading Liquid Glass Gallery"></canvas>
+        <div id="fallback-stage" data-active="false" aria-label="3D Liquid Glass Gallery"></div>
+
+        <!-- Hover Telemetry Capsule -->
+        <div id="hover-telemetry" class="liquid-pill hover-telemetry" aria-live="polite">
+          <span id="hover-telemetry-text"></span>
+        </div>
+
+        <!-- Mobile / Active Spiral Plate Counter Pill -->
+        <div id="spiral-plate-counter" class="liquid-pill spiral-plate-counter" data-visible="true" aria-live="polite">
+          <span id="spiral-plate-counter-text">01 / 12 · CADMIUM AMBER PRISM</span>
+        </div>
+
+        <!-- Upward Scroll Cue Appearing Smoothly at Plate 12 -->
+        <button
+          id="end-scroll-cue"
+          type="button"
+          class="liquid-pill end-scroll-cue"
+          data-visible="false"
+          data-action="enter-films"
+        >
+          <span>4K MOTION FILMS</span>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg>
+        </button>
+      </div>
+
+      <!-- Scrolled-Up Page: Responsive 4K/HD Liquid Glass Screening Pavilion -->
+      <section
+        id="cinema-stage"
+        class="cinema-stage"
+        data-active="false"
+        data-orientation="landscape"
+        aria-hidden="true"
+        aria-label="Motion Film Archive"
+      >
+        <div class="cinema-shell">
+          <!-- Top Screening Deck Info + Landscape / Portrait Resolution Indicator -->
+          <div class="cinema-meta-bar">
+            <div>
+              <span id="cinema-num" class="mono-tag">FILM 01 / 03</span>
+              <h2 id="cinema-title" class="cinema-title">Solis Prism &amp; Amber Light</h2>
+            </div>
+
+            <div class="cinema-meta-actions">
+              <span id="cinema-spec-badge" class="liquid-pill cinema-spec-badge">
+                <span id="cinema-spec-text">4K UHD · 16:9 LANDSCAPE</span>
+              </span>
+
+              <div class="liquid-switch cinema-quality" role="group" aria-label="Stream resolution preference">
+                <button type="button" class="liquid-switch__btn is-active" data-quality="auto" aria-pressed="true">AUTO</button>
+                <button type="button" class="liquid-switch__btn" data-quality="4k" aria-pressed="false">4K</button>
+                <button type="button" class="liquid-switch__btn" data-quality="hd" aria-pressed="false">HD</button>
+              </div>
+
+              <button type="button" class="liquid-pill liquid-action liquid-action--text" data-action="back-to-stills">
+                <span>Plates</span>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="M19 12l-7 7-7-7"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- Crystal Video Frame -->
+          <div class="cinema-frame">
+            <video
+              id="cinema-video"
+              class="cinema-video"
+              playsinline
+              webkit-playsinline="true"
+              x-webkit-airplay="allow"
+              preload="metadata"
+              crossorigin="anonymous"
+              muted
+              loop
+              autoplay
+            ></video>
+
+            <div class="cinema-frame__bevel" aria-hidden="true"></div>
+          </div>
+
+          <!-- Bottom Ray-Traced Player Capsule + Dynamic Server Film Selector -->
+          <div class="cinema-controls-deck">
+            <div class="liquid-pill cinema-scrubber-bar">
+              <button id="btn-video-play" type="button" class="liquid-action cinema-icon-btn" data-action="video-play-toggle" data-playing="true" aria-label="Pause film">
+                <svg class="icon-pause" width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+                <svg class="icon-play" width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6,4 20,12 6,20"/></svg>
+              </button>
+
+              <input
+                id="cinema-scrubber"
+                class="cinema-scrubber"
+                type="range"
+                min="0"
+                max="100"
+                step="0.1"
+                value="0"
+                aria-label="Seek video timeline"
+              />
+
+              <span id="cinema-time" class="mono-tag cinema-time">00:00 / 00:06</span>
+
+              <button id="btn-video-mute" type="button" class="liquid-action cinema-icon-btn" data-action="video-mute-toggle" data-muted="true" aria-label="Unmute audio">
+                <svg class="icon-muted" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+                <svg class="icon-unmuted" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+              </button>
+
+              <button type="button" class="liquid-action cinema-icon-btn" data-action="video-fullscreen" aria-label="Fullscreen video">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+              </button>
+            </div>
+
+            <div class="cinema-playlist-wrap">
+              <div id="cinema-playlist" class="cinema-playlist" role="list" aria-label="Server film archive"></div>
+              <p id="cinema-subtitle" class="cinema-subtitle"></p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Bottom-Left Liquid Switcher: OVERVIEW / INDEX / FILMS -->
+      <div class="hud-bottom-left">
+        <div id="main-mode-switch" class="liquid-switch" glass role="group" aria-label="Gallery layout view">
+          <button type="button" class="liquid-switch__btn is-active" glass data-mode="overview" aria-pressed="true">
+            OVERVIEW
+          </button>
+          <button type="button" class="liquid-switch__btn" data-mode="index" aria-pressed="false">
+            INDEX
+          </button>
+          <button type="button" class="liquid-switch__btn" data-mode="films" aria-pressed="false">
+            FILMS
+          </button>
+        </div>
+      </div>
+
+      <!-- Bottom-Right Liquid Glass Filter Capsules (shown during Stills view) -->
+      <nav id="stills-filters" class="hud-bottom-right" data-hidden="false" aria-label="Filter gallery by medium">
+        <button type="button" class="liquid-pill liquid-chip is-active" glass data-category="all" aria-pressed="true"></button>
+        <button type="button" class="liquid-pill liquid-chip" glass data-category="optics" aria-pressed="false"></button>
+        <button type="button" class="liquid-pill liquid-chip" glass data-category="stone" aria-pressed="false"></button>
+        <button type="button" class="liquid-pill liquid-chip" glass data-category="metal" aria-pressed="false"></button>
+        <button type="button" class="liquid-pill liquid-chip" glass data-category="textile" aria-pressed="false"></button>
+      </nav>
+
+      <!-- Fullscreen Liquid Glass Stills Inspect Bar -->
+      <aside id="inspect-overlay" class="inspect-overlay" data-open="false" aria-hidden="true" aria-label="Plate details">
+        <div id="inspect-card" class="liquid-pill inspect-card">
+          <div class="inspect-card__text">
+            <span id="inspect-num" class="mono-tag">PLATE 01</span>
+            <h1 id="inspect-title" class="inspect-card__title">Cadmium Amber Prism</h1>
+            <p id="inspect-meta" class="inspect-card__meta"></p>
+            <p id="inspect-note" class="inspect-card__note"></p>
+          </div>
+
+          <div class="inspect-card__actions">
+            <button type="button" class="liquid-pill liquid-action" data-action="prev-inspect" aria-label="Previous plate">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
+            </button>
+            <button type="button" class="liquid-pill liquid-action" data-action="next-inspect" aria-label="Next plate">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5l7 7-7 7"/></svg>
+            </button>
+            <button type="button" class="liquid-pill liquid-action" data-action="zoom-out" aria-label="Zoom out">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            </button>
+            <button type="button" class="liquid-pill liquid-action" data-action="zoom-in" aria-label="Zoom in">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            </button>
+            <button type="button" class="liquid-pill liquid-action liquid-action--text" data-action="close-inspect">
+              Close
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Exhibition Notes Liquid Glass Sheet -->
+      <section id="exhibition-sheet" class="studio-sheet" data-open="false" aria-hidden="true" aria-label="Exhibition information">
+        <div id="studio-panel" class="liquid-pill studio-sheet__panel">
+          <div class="studio-sheet__head">
+            <span class="mono-tag">CURATORIAL NOTE · RUST FULL-STACK OPTICAL EXHIBITION</span>
+            <button type="button" class="liquid-pill liquid-action liquid-action--text" data-action="close-studio">
+              Done
+            </button>
+          </div>
+          <h2 class="studio-sheet__title">Solis &amp; Shadow — Optical Liquid Glass &amp; 4K Motion Archive</h2>
+          <p class="studio-sheet__copy">
+            Powered by a pure Rust HTTP/1.1 Range media server, WebGL2 optical shaders, and @zerowing/liquid-glass ray-tracing. Scroll through the diagonal still cascade past Plate 12 to glide upward into the adaptive 4K/HD Screening Pavilion—serving 16:9 widescreen films on desktop and 9:16 vertical cinema on mobile &amp; Safari.
+          </p>
+          <div class="studio-sheet__facts">
+            <div>
+              <span class="mono-tag">GALLERY</span>
+              <p>Bredgade 42, Copenhagen</p>
+            </div>
+            <div>
+              <span class="mono-tag">ADAPTIVE MEDIA</span>
+              <p>Auto-Fetched 4K / HD · 206 Range</p>
+            </div>
+            <div>
+              <span class="mono-tag">SAFARI &amp; MOBILE</span>
+              <p>H.264 Faststart · <a href="mailto:curatorial@galerienord.dk">curatorial@galerienord.dk</a></p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </liquid-glass>
+  </body>
+</html>

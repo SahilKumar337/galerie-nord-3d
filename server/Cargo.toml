@@ -1,0 +1,11 @@
+[package]
+name = "galerie-server"
+version = "1.0.0"
+edition = "2021"
+description = "Rust HTTP/1.1 static WASM, auto-discovery /api/videos, and RFC 9110 206 Partial Content media server"
+
+[dependencies]
+
+[profile.release]
+opt-level = 3
+lto = true

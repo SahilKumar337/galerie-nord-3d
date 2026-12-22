@@ -1,0 +1,27 @@
+# Rust & Trunk build artifacts
+/target/
+/server/target/
+/dist/
+**/*.rs.bk
+*.pdb
+
+# Node dependencies
+/node_modules/
+
+# Local tooling / editor caches
+/.impeccable/
+/.vscode/
+/.idea/
+*.log
+*.tmp
+
+# Secrets & local environment files
+.env
+.env.*
+*.pem
+*.key
+
+# OS generated files
+.DS_Store
+Thumbs.db
+Desktop.ini
