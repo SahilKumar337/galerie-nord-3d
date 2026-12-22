@@ -14,15 +14,15 @@ use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
 use web_sys::{
     Document, Element, HtmlCanvasElement, HtmlElement, HtmlInputElement, HtmlVideoElement,
-    KeyboardEvent, PointerEvent, Response, TouchEvent, WheelEvent,
+    KeyboardEvent, PointerEvent, Response, WheelEvent,
     WebGl2RenderingContext as GL, WebGlContextAttributes, Window,
 };
 
-use catalog::{count_in_category, Category, EXHIBITION_WORKS};
+use catalog::{count_in_category, Category, DEVELOPER_TEAM, EXHIBITION_WORKS};
 use fallback_3d::{ensure_fallback_cards, sync_fallback_transforms};
 use math::{raycast_unit_quad, Mat4, Vec3};
 use physics::Spring;
-use renderer::{LiquidGlassRenderer, PlateDrawParams};
+use renderer::{LiquidGlassRenderer, PlateDrawParams, PlateKind};
 use video_stage::{swallow_rejection, QualityPref, VideoCatalogState};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -30,6 +30,7 @@ enum ViewMode {
     Overview,
     Index,
     Films,
+    About,
 }
 
 struct CardMotionState {
@@ -70,6 +71,27 @@ impl CardMotionState {
             current_aspect: work.aspect.max(1.25),
         }
     }
+
+    fn new_dev(index: usize) -> Self {
+        let dev = &DEVELOPER_TEAM[index];
+        let rel = index as f32;
+        Self {
+            pos_x: Spring::new(0.62 + rel * 0.56, 0.96, 0.40),
+            pos_y: Spring::new(-0.22 + rel * 0.24, 0.96, 0.40),
+            pos_z: Spring::new(1.35 - rel * 0.72, 0.96, 0.40),
+            rot_y: Spring::new(-0.34, 0.96, 0.38),
+            rot_x: Spring::new(0.04, 0.96, 0.38),
+            rot_z: Spring::new(0.0, 0.96, 0.38),
+            scale_w: Spring::new(1.56, 0.96, 0.38),
+            scale_h: Spring::new(1.95, 0.96, 0.38),
+            opacity: Spring::new(0.0, 0.98, 0.28),
+            hover: Spring::new(0.0, 0.95, 0.26),
+            expand: Spring::new(0.0, 0.98, 0.36),
+            curve: Spring::new(0.0, 0.96, 0.38),
+            current_model: Mat4::identity(),
+            current_aspect: dev.aspect,
+        }
+    }
 }
 
 struct AppState {
@@ -92,6 +114,7 @@ struct AppState {
     films_exit_pull: f32,
     index_mix: Spring,
     cinema_mix: Spring,
+    about_mix: Spring,
     expand_mix: Spring,
     zoom_spring: Spring,
     inspect_yaw: Spring,
@@ -107,12 +130,22 @@ struct AppState {
     sec_b: Spring,
 
     cards: Vec<CardMotionState>,
+    dev_cards: Vec<CardMotionState>,
     filtered_indices: Vec<usize>,
     hovered_card: Option<usize>,
+    hovered_dev: Option<usize>,
+    active_dev_idx: usize,
+    dev_orbit: Spring,
     expanded_card: Option<usize>,
-    info_panel_open: bool,
+    expanded_dev: Option<usize>,
+    auth_open: bool,
+    header_hidden: bool,
+    auth_token: Option<String>,
+    auth_handle: Option<String>,
     last_near_end: bool,
     last_films_glass: bool,
+    last_about_glass: bool,
+    last_cinema_scroll_y: i32,
     last_progress_key: String,
 
     video_state: VideoCatalogState,
@@ -129,7 +162,6 @@ struct AppState {
     last_drag_y: f32,
     last_drag_ms: f64,
 
-    cinema_touch_start_y: Option<f32>,
     cinema_touch_pull_y: f32,
     cinema_pull_spring: Spring,
     last_frame_ms: f64,
@@ -185,6 +217,7 @@ impl AppState {
 
         let filtered_indices: Vec<usize> = (0..EXHIBITION_WORKS.len()).collect();
         let cards = (0..EXHIBITION_WORKS.len()).map(CardMotionState::new).collect();
+        let dev_cards = (0..DEVELOPER_TEAM.len()).map(CardMotionState::new_dev).collect();
 
         let win_w = window.inner_width().ok().and_then(|v| v.as_f64()).unwrap_or(1440.0) as i32;
         let win_h = window.inner_height().ok().and_then(|v| v.as_f64()).unwrap_or(900.0) as i32;
@@ -196,6 +229,8 @@ impl AppState {
         let init_scroll = if width < 760.0 { 0.0 } else { 0.45 };
         let init_tint = EXHIBITION_WORKS[0].tint_rgb;
         let init_sec = EXHIBITION_WORKS[0].secondary_tint_rgb;
+        let saved_token = storage_get(&window, "gn_auth_token");
+        let saved_handle = storage_get(&window, "gn_auth_handle");
         let mut app = Self {
             window,
             document,
@@ -214,6 +249,7 @@ impl AppState {
             films_exit_pull: 0.0,
             index_mix: Spring::new(0.0, 0.98, 0.38),
             cinema_mix: Spring::new(0.0, 0.98, 0.42),
+            about_mix: Spring::new(0.0, 0.98, 0.42),
             expand_mix: Spring::new(0.0, 0.98, 0.34),
             zoom_spring: Spring::new(1.0, 0.95, 0.28),
             inspect_yaw: Spring::new(0.0, 0.92, 0.30),
@@ -227,12 +263,22 @@ impl AppState {
             sec_g: Spring::new(init_sec[1], 1.0, 0.90),
             sec_b: Spring::new(init_sec[2], 1.0, 0.90),
             cards,
+            dev_cards,
             filtered_indices,
             hovered_card: None,
+            hovered_dev: None,
+            active_dev_idx: 0,
+            dev_orbit: Spring::new(0.0, 0.90, 0.44),
             expanded_card: None,
-            info_panel_open: false,
+            expanded_dev: None,
+            auth_open: false,
+            header_hidden: false,
+            auth_token: saved_token,
+            auth_handle: saved_handle,
             last_near_end: false,
             last_films_glass: false,
+            last_about_glass: false,
+            last_cinema_scroll_y: 0,
             last_progress_key: String::new(),
             video_state: VideoCatalogState::new(),
             pointer_ndc: [0.0, 0.0],
@@ -246,7 +292,6 @@ impl AppState {
             last_drag_x: 0.0,
             last_drag_y: 0.0,
             last_drag_ms: now,
-            cinema_touch_start_y: None,
             cinema_touch_pull_y: 0.0,
             cinema_pull_spring: Spring::new(0.0, 0.94, 0.24),
             last_frame_ms: now,
@@ -256,6 +301,18 @@ impl AppState {
         app.resize();
         app.compute_card_targets();
         for c in &mut app.cards {
+            c.pos_x.snap(c.pos_x.target);
+            c.pos_y.snap(c.pos_y.target);
+            c.pos_z.snap(c.pos_z.target);
+            c.rot_y.snap(c.rot_y.target);
+            c.rot_x.snap(c.rot_x.target);
+            c.rot_z.snap(c.rot_z.target);
+            c.curve.snap(c.curve.target);
+            c.scale_w.snap(c.scale_w.target);
+            c.scale_h.snap(c.scale_h.target);
+            c.opacity.snap(c.opacity.target);
+        }
+        for c in &mut app.dev_cards {
             c.pos_x.snap(c.pos_x.target);
             c.pos_y.snap(c.pos_y.target);
             c.pos_z.snap(c.pos_z.target);
@@ -354,7 +411,7 @@ impl AppState {
                     ((rows - 2.65).max(0.0) * 1.4).clamp(0.0, 2.2)
                 }
             }
-            ViewMode::Overview | ViewMode::Films => {
+            ViewMode::Overview | ViewMode::Films | ViewMode::About => {
                 (self.filtered_indices.len().saturating_sub(1)) as f32
             }
         }
@@ -377,14 +434,16 @@ impl AppState {
             ViewMode::Overview => 0,
             ViewMode::Index => 1,
             ViewMode::Films => 2,
+            ViewMode::About => 3,
         };
         let near_end = self.view_mode == ViewMode::Overview
-            && self.expanded_card.is_none()
+            && !self.is_any_expanded()
             && count > 0
             && self.scroll_spring.target >= (max_s - 0.65).max(0.0);
         let pct_q = (pct * 1000.0).round() as i32;
         let over_q = (self.end_overscroll * 100.0).round() as i32;
-        let hide_bar = self.view_mode == ViewMode::Films || self.expanded_card.is_some();
+        let hide_bar =
+            self.view_mode == ViewMode::Films || self.view_mode == ViewMode::About || self.is_any_expanded();
         let key = format!(
             "{}:{}:{}:{}:{}:{}:{}:{}",
             mode_code,
@@ -394,7 +453,7 @@ impl AppState {
             pct_q,
             over_q,
             if hide_bar { 1 } else { 0 },
-            if near_end && !self.info_panel_open { 1 } else { 0 }
+            if near_end && !self.auth_open { 1 } else { 0 }
         );
         if key == self.last_progress_key {
             return;
@@ -412,25 +471,10 @@ impl AppState {
                 .set_property("opacity", if hide_bar || max_s <= 0.05 { "0" } else { "1" });
         }
 
-        if let Some(meta) = self.document.get_element_by_id("header-works-meta") {
-            let text = if self.view_mode == ViewMode::Overview && self.expanded_card.is_none() && count > 0 {
-                let w = &EXHIBITION_WORKS[self.filtered_indices[slot]];
-                format!("PLATE {:02} / {:02} · {}", slot + 1, count, w.room.to_uppercase())
-            } else {
-                format!(
-                    "{} · {} WORKS · {} FILMS",
-                    self.active_category.label().to_uppercase(),
-                    count,
-                    self.video_state.items.len().max(1)
-                )
-            };
-            meta.set_text_content(Some(&text));
-        }
-
         if let Some(counter) = self.document.get_element_by_id("spiral-plate-counter") {
             let show_counter = self.view_mode == ViewMode::Overview
-                && self.expanded_card.is_none()
-                && !self.info_panel_open
+                && !self.is_any_expanded()
+                && !self.auth_open
                 && !near_end
                 && count > 0;
             let _ = counter.set_attribute("data-visible", if show_counter { "true" } else { "false" });
@@ -473,13 +517,19 @@ impl AppState {
         }
     }
 
+    fn is_any_expanded(&self) -> bool {
+        self.expanded_card.is_some() || self.expanded_dev.is_some()
+    }
+
     fn set_mode(&mut self, mode: ViewMode) {
-        if mode != ViewMode::Films {
+        if mode != ViewMode::Films && mode != ViewMode::About {
             self.previous_stills_mode = mode;
         }
         self.view_mode = mode;
         self.expanded_card = None;
+        self.expanded_dev = None;
         self.hovered_card = None;
+        self.hovered_dev = None;
         self.end_overscroll = 0.0;
         self.films_exit_pull = 0.0;
         self.cinema_touch_pull_y = 0.0;
@@ -489,6 +539,7 @@ impl AppState {
             ViewMode::Overview => {
                 self.index_mix.target = 0.0;
                 self.cinema_mix.target = 0.0;
+                self.about_mix.target = 0.0;
                 let max_s = self.max_scroll_for_mode();
                 if self.scroll_spring.target > max_s {
                     self.scroll_spring.target = max_s;
@@ -497,72 +548,41 @@ impl AppState {
             ViewMode::Index => {
                 self.index_mix.target = 1.0;
                 self.cinema_mix.target = 0.0;
+                self.about_mix.target = 0.0;
                 self.scroll_spring.target = 0.0;
             }
             ViewMode::Films => {
                 self.cinema_mix.target = 1.0;
+                self.about_mix.target = 0.0;
+                if let Some(c) = self.document.get_element_by_id("cinema-stage") {
+                    c.set_scroll_top(0);
+                }
+            }
+            ViewMode::About => {
+                self.cinema_mix.target = 0.0;
+                self.about_mix.target = 1.0;
             }
         }
         self.expand_mix.target = 0.0;
         self.zoom_spring.target = 1.0;
+        self.last_cinema_scroll_y = 0;
+        self.header_hidden = false;
+        if let Some(hdr) = self.document.get_element_by_id("main-header") {
+            let _ = hdr.remove_attribute("data-hidden");
+        }
         self.sync_hud_dom();
         self.sync_cinema_stage_dom();
+        self.sync_about_transforms();
     }
 
     fn advance_cascade_or_enter_films(&mut self, delta: f32) {
-        if self.expanded_card.is_some() {
-            return;
-        }
-        if self.view_mode == ViewMode::Films {
-            // Smoothly accumulate upward wheel/trackpad exit pull in Cinema before gliding back to Plates
-            if delta < 0.0 {
-                self.films_exit_pull += -delta;
-                if self.films_exit_pull >= 0.20 {
-                    self.films_exit_pull = 0.0;
-                    self.return_from_films();
-                } else {
-                    self.cinema_pull_spring.target =
-                        (self.films_exit_pull / 0.20).clamp(0.0, 1.0) * 18.0 + self.cinema_touch_pull_y * 0.38;
-                }
-            } else {
-                if self.films_exit_pull > 0.0 {
-                    self.films_exit_pull = (self.films_exit_pull - delta * 1.5).max(0.0);
-                    self.cinema_pull_spring.target =
-                        (self.films_exit_pull / 0.20).clamp(0.0, 1.0) * 18.0 + self.cinema_touch_pull_y * 0.38;
-                }
-            }
+        if self.is_any_expanded() || self.view_mode == ViewMode::About || self.view_mode == ViewMode::Films {
             return;
         }
 
         let max_scroll = self.max_scroll_for_mode();
-        if self.view_mode == ViewMode::Overview && delta > 0.0 && self.scroll_spring.target >= max_scroll - 0.15 {
-            self.scroll_spring.target = max_scroll;
-            self.end_overscroll += delta;
-            if self.end_overscroll >= 0.14 {
-                self.scroll_spring.target = max_scroll;
-                self.set_mode(ViewMode::Films);
-            } else {
-                let near_end = self.scroll_spring.target >= (max_scroll - 0.65).max(0.0);
-                if near_end != self.last_near_end {
-                    self.last_near_end = near_end;
-                    self.sync_hud_dom();
-                }
-                self.sync_scroll_feedback();
-            }
-            return;
-        }
-
-        if delta < 0.0 && self.end_overscroll > 0.0 {
-            self.end_overscroll = (self.end_overscroll + delta).max(0.0);
-        }
+        self.end_overscroll = 0.0;
         self.scroll_spring.target = (self.scroll_spring.target + delta).clamp(0.0, max_scroll);
-        let near_end = self.view_mode == ViewMode::Overview
-            && self.expanded_card.is_none()
-            && self.scroll_spring.target >= (max_scroll - 0.65).max(0.0);
-        if near_end != self.last_near_end {
-            self.last_near_end = near_end;
-            self.sync_hud_dom();
-        }
         self.sync_scroll_feedback();
     }
 
@@ -649,26 +669,152 @@ impl AppState {
         let is_films_glass = self.cinema_mix.value >= 0.52;
         if is_films_glass != self.last_films_glass {
             self.last_films_glass = is_films_glass;
-            let filters_hidden =
-                self.view_mode == ViewMode::Films || self.cinema_mix.target > 0.5 || self.expanded_card.is_some() || self.info_panel_open;
-            let max_s = (self.filtered_indices.len().saturating_sub(1)) as f32;
-            let near_end = self.view_mode == ViewMode::Overview
-                && self.expanded_card.is_none()
-                && self.scroll_spring.target >= (max_s - 0.65).max(0.0);
-            let hover_vis = self.expanded_card.is_none() && !is_films_glass && self.hovered_card.is_some();
-            liquid_ui::sync_active_glass_panes(
-                &self.document,
-                is_films_glass,
-                filters_hidden,
-                near_end,
-                hover_vis,
-                self.expanded_card.is_some(),
-                self.info_panel_open,
+            self.refresh_glass_panes();
+        }
+    }
+
+    fn sync_about_transforms(&mut self) {
+        let active = self.view_mode == ViewMode::About || self.about_mix.value > 0.02;
+        let mix = self.about_mix.value.clamp(0.0, 1.0);
+        let stage_t = ((mix - 0.35) / 0.65).clamp(0.0, 1.0);
+        let mut ease_t = stage_t * stage_t * (3.0 - 2.0 * stage_t);
+        if self.expanded_dev.is_some() {
+            ease_t *= (1.0 - self.expand_mix.value * 1.4).clamp(0.0, 1.0);
+        }
+
+        if let Some(about_el) = self
+            .document
+            .get_element_by_id("about-stage")
+            .and_then(|e| e.dyn_into::<HtmlElement>().ok())
+        {
+            let y_px = (1.0 - ease_t) * 28.0;
+            let _ = about_el.style().set_property(
+                "transform",
+                &format!("translate3d(0, {:.2}px, 0)", y_px),
             );
+            let _ = about_el
+                .style()
+                .set_property("opacity", &format!("{:.3}", ease_t));
+            let active_str = if active { "true" } else { "false" };
+            if about_el.get_attribute("data-active").as_deref() != Some(active_str) {
+                let _ = about_el.set_attribute("data-active", active_str);
+            }
+            let interactive_str = if self.view_mode == ViewMode::About && self.expanded_dev.is_none() {
+                "true"
+            } else {
+                "false"
+            };
+            if about_el.get_attribute("data-interactive").as_deref() != Some(interactive_str) {
+                let _ = about_el.set_attribute("data-interactive", interactive_str);
+            }
+            let hidden_str = if self.view_mode == ViewMode::About && self.expanded_dev.is_none() {
+                "false"
+            } else {
+                "true"
+            };
+            if about_el.get_attribute("aria-hidden").as_deref() != Some(hidden_str) {
+                let _ = about_el.set_attribute("aria-hidden", hidden_str);
+            }
+        }
+
+        let is_about_glass = self.about_mix.value >= 0.45;
+        if is_about_glass != self.last_about_glass {
+            self.last_about_glass = is_about_glass;
+            self.refresh_glass_panes();
+        }
+    }
+
+    fn refresh_glass_panes(&self) {
+        let is_films_glass = self.cinema_mix.value >= 0.52;
+        let is_about_glass = self.about_mix.value >= 0.45;
+        let hover_vis = !self.is_any_expanded()
+            && !is_films_glass
+            && (self.hovered_card.is_some() || (is_about_glass && self.hovered_dev.is_some()));
+        liquid_ui::sync_active_glass_panes(
+            &self.document,
+            is_films_glass,
+            is_about_glass,
+            !self.header_hidden,
+            false,
+            hover_vis,
+            self.is_any_expanded(),
+            self.auth_open,
+        );
+    }
+
+    fn rotate_dev_orbit_to(&mut self, target_idx: usize) {
+        let n = DEVELOPER_TEAM.len() as i32;
+        let cur_idx = self.active_dev_idx as i32;
+        let mut diff = (target_idx as i32) - cur_idx;
+        if diff > n / 2 {
+            diff -= n;
+        } else if diff < -(n / 2) {
+            diff += n;
+        }
+        self.active_dev_idx = target_idx % DEVELOPER_TEAM.len();
+        self.dev_orbit.target += diff as f32;
+        self.sync_about_dev_label();
+    }
+
+    fn sync_about_dev_label(&self) {
+        if let Some(el) = self.document.get_element_by_id("about-active-dev") {
+            let d = &DEVELOPER_TEAM[self.active_dev_idx.min(DEVELOPER_TEAM.len() - 1)];
+            el.set_text_content(Some(&format!(
+                "{} / {:02} · {}",
+                d.number,
+                DEVELOPER_TEAM.len(),
+                d.name.to_uppercase()
+            )));
+        }
+    }
+
+    fn sync_auth_dom(&self) {
+        let signed_in = self.auth_token.is_some() && self.auth_handle.is_some();
+        if let Some(sheet) = self.document.get_element_by_id("auth-sheet") {
+            let _ = sheet.set_attribute("data-open", if self.auth_open { "true" } else { "false" });
+            let _ = sheet.set_attribute("aria-hidden", if self.auth_open { "false" } else { "true" });
+        }
+        if let Some(btn) = self.document.get_element_by_id("btn-auth-trigger") {
+            let _ = btn.class_list().toggle_with_force("is-active", self.auth_open);
+        }
+        if let Some(lbl) = self.document.get_element_by_id("auth-btn-label") {
+            lbl.set_text_content(Some(&if signed_in {
+                format!("@{}", self.auth_handle.as_deref().unwrap_or("Viewer"))
+            } else {
+                "SIGN IN".to_string()
+            }));
+        }
+        if let Some(status) = self.document.get_element_by_id("comments-auth-status") {
+            status.set_text_content(Some(&if signed_in {
+                format!("Commenting as @{}", self.auth_handle.as_deref().unwrap_or("Viewer"))
+            } else {
+                "Sign in from the top bar to comment".to_string()
+            }));
+        }
+        if let Some(out_v) = self
+            .document
+            .get_element_by_id("auth-signed-out-view")
+            .and_then(|e| e.dyn_into::<HtmlElement>().ok())
+        {
+            out_v.set_hidden(signed_in);
+        }
+        if let Some(in_v) = self
+            .document
+            .get_element_by_id("auth-signed-in-view")
+            .and_then(|e| e.dyn_into::<HtmlElement>().ok())
+        {
+            in_v.set_hidden(!signed_in);
+        }
+        if let Some(handle_el) = self.document.get_element_by_id("auth-current-handle") {
+            handle_el.set_text_content(Some(&format!(
+                "@{}",
+                self.auth_handle.as_deref().unwrap_or("Viewer")
+            )));
         }
     }
 
     fn open_inspect(&mut self, idx: usize) {
+        self.expanded_dev = None;
         self.expanded_card = Some(idx);
         self.expand_mix.target = 1.0;
         self.zoom_spring.target = 1.0;
@@ -677,16 +823,35 @@ impl AppState {
         self.sync_hud_dom();
     }
 
+    fn open_inspect_dev(&mut self, idx: usize) {
+        self.expanded_card = None;
+        self.expanded_dev = Some(idx);
+        self.expand_mix.target = 1.0;
+        self.zoom_spring.target = 1.0;
+        self.inspect_yaw.snap(0.0);
+        self.inspect_pitch.snap(0.0);
+        self.sync_hud_dom();
+        self.sync_about_transforms();
+    }
+
     fn close_inspect(&mut self) {
         self.expanded_card = None;
+        self.expanded_dev = None;
         self.expand_mix.target = 0.0;
         self.zoom_spring.target = 1.0;
         self.inspect_yaw.target = 0.0;
         self.inspect_pitch.target = 0.0;
         self.sync_hud_dom();
+        self.sync_about_transforms();
     }
 
     fn step_inspect(&mut self, delta: isize) {
+        if let Some(curr_dev) = self.expanded_dev {
+            let len = DEVELOPER_TEAM.len() as isize;
+            let next_dev = ((curr_dev as isize) + delta).rem_euclid(len) as usize;
+            self.open_inspect_dev(next_dev);
+            return;
+        }
         let Some(curr) = self.expanded_card else {
             return;
         };
@@ -794,9 +959,11 @@ impl AppState {
             }
 
             match self.view_mode {
-                ViewMode::Overview | ViewMode::Films => {
+                ViewMode::Overview | ViewMode::Films | ViewMode::About => {
                     let rel = (slot as f32) - self.scroll_spring.value;
-                    let is_hovered = self.hovered_card == Some(i) && !any_expanded;
+                    let is_hovered = self.hovered_card == Some(i)
+                        && !any_expanded
+                        && self.view_mode != ViewMode::About;
                     card.hover.target = if is_hovered { 1.0 } else { 0.0 };
 
                     // Keep hover shift purely subtle upward & forward (never sideways) so raycast stays locked without flicker
@@ -912,6 +1079,86 @@ impl AppState {
                 }
             }
         }
+
+        // Developer 3D Optical Glass Portraits (rendered via the exact same WebGL2 glass engine)
+        let about_active = self.view_mode == ViewMode::About || self.about_mix.target > 0.5;
+        let any_dev_expanded = self.expanded_dev.is_some();
+        for (i, dev) in DEVELOPER_TEAM.iter().enumerate() {
+            let card = &mut self.dev_cards[i];
+            if self.expanded_dev == Some(i) {
+                card.expand.target = 1.0;
+                card.hover.target = 0.0;
+                card.opacity.target = 1.0;
+
+                let target_z = 2.15_f32;
+                let vis_h = 2.0 * (cam_z - target_z).max(1.0) * tan_half_fov;
+                let vis_w = vis_h * aspect;
+                let (max_w, max_h, target_y) = if is_mobile {
+                    (vis_w * 0.90, vis_h * 0.52, vis_h * 0.08)
+                } else {
+                    (vis_w * 0.58, vis_h * 0.56, vis_h * 0.04)
+                };
+                let target_aspect = dev.aspect;
+                let (w, h) = if max_h * target_aspect > max_w {
+                    (max_w, max_w / target_aspect)
+                } else {
+                    (max_h * target_aspect, max_h)
+                };
+
+                card.scale_w.target = w;
+                card.scale_h.target = h;
+                card.pos_x.target = 0.0;
+                card.pos_y.target = target_y;
+                card.pos_z.target = target_z;
+                card.rot_y.target = self.inspect_yaw.value;
+                card.rot_x.target = self.inspect_pitch.value;
+                card.rot_z.target = 0.0;
+                card.curve.target = 0.0;
+                continue;
+            }
+
+            card.expand.target = 0.0;
+            if !about_active || any_dev_expanded || self.expanded_card.is_some() {
+                card.opacity.target = 0.0;
+                card.hover.target = 0.0;
+                continue;
+            }
+
+            let is_hovered = self.hovered_dev == Some(i);
+            card.hover.target = if is_hovered { 1.0 } else { 0.0 };
+            let hover_lift_y = if is_hovered { 0.08 } else { 0.0 };
+            let hover_lift_z = if is_hovered { 0.34 } else { 0.0 };
+
+            // Steady 3D showcase: all 3 developer portraits remain clearly visible and still
+            // on hover; hovering gently pops the card forward without moving the others.
+            let step_angle = std::f32::consts::TAU / (DEVELOPER_TEAM.len() as f32);
+            let theta = (i as f32 - self.dev_orbit.value) * step_angle;
+            let (sin_t, cos_t) = theta.sin_cos();
+            let front_t = ((cos_t + 1.0) * 0.5).clamp(0.0, 1.0);
+
+            if is_mobile {
+                card.scale_w.target = 0.78 + front_t * 0.36;
+                card.scale_h.target = 0.98 + front_t * 0.44;
+                card.pos_x.target = sin_t * 1.12;
+                card.pos_y.target = 0.88 + front_t * 0.14 + hover_lift_y;
+                card.pos_z.target = 0.25 + cos_t * 1.10 + hover_lift_z;
+                card.rot_y.target = -sin_t * 0.38;
+                card.rot_x.target = 0.04;
+                card.rot_z.target = 0.0;
+                card.curve.target = 0.18 * (1.0 - front_t);
+            } else {
+                card.scale_w.target = 1.18 + front_t * 0.56;
+                card.scale_h.target = 1.48 + front_t * 0.70;
+                card.pos_x.target = 1.28 + sin_t * 1.38;
+                card.pos_y.target = -0.10 + front_t * 0.18 + hover_lift_y;
+                card.pos_z.target = 0.30 + cos_t * 1.38 + hover_lift_z;
+                card.rot_y.target = -0.14 - sin_t * 0.34;
+                card.rot_x.target = 0.03;
+                card.rot_z.target = 0.0;
+                card.curve.target = 0.0;
+            }
+            card.opacity.target = 0.82 + front_t * 0.18;
+        }
     }
 
     fn step_physics(&mut self, dt: f32) -> bool {
@@ -920,15 +1167,21 @@ impl AppState {
         active |= scroll_moved;
         active |= self.index_mix.step(dt, self.reduced_motion);
         let cinema_moved = self.cinema_mix.step(dt, self.reduced_motion);
+        let about_moved = self.about_mix.step(dt, self.reduced_motion);
+        let orbit_moved = self.dev_orbit.step(dt, self.reduced_motion);
         let pull_moved = self.cinema_pull_spring.step(dt, self.reduced_motion);
-        active |= cinema_moved || pull_moved;
-        active |= self.expand_mix.step(dt, self.reduced_motion);
+        active |= cinema_moved || about_moved || orbit_moved || pull_moved;
+        let expand_moved = self.expand_mix.step(dt, self.reduced_motion);
+        active |= expand_moved;
         active |= self.zoom_spring.step(dt, self.reduced_motion);
         active |= self.inspect_yaw.step(dt, self.reduced_motion);
         active |= self.inspect_pitch.step(dt, self.reduced_motion);
 
         if cinema_moved || pull_moved {
             self.sync_cinema_transforms();
+        }
+        if about_moved || (self.expanded_dev.is_some() && expand_moved) {
+            self.sync_about_transforms();
         }
         if scroll_moved {
             self.sync_scroll_feedback();
@@ -957,7 +1210,23 @@ impl AppState {
             }
         };
 
-        let ((tr, tg, tb), (sr, sg, sb)) = if let Some(exp_idx) = self.expanded_card {
+        let dev_palette_for = |idx: usize| -> ([f32; 3], [f32; 3]) {
+            if let Some(ref r) = self.renderer {
+                r.dev_palette(idx)
+            } else {
+                let d = &DEVELOPER_TEAM[idx];
+                (d.tint_rgb, d.secondary_tint_rgb)
+            }
+        };
+
+        let ((tr, tg, tb), (sr, sg, sb)) = if let Some(exp_dev) = self.expanded_dev {
+            let (k, s) = dev_palette_for(exp_dev);
+            ((k[0], k[1], k[2]), (s[0], s[1], s[2]))
+        } else if self.view_mode == ViewMode::About {
+            let idx = self.hovered_dev.unwrap_or(0);
+            let (k, s) = dev_palette_for(idx);
+            ((k[0], k[1], k[2]), (s[0], s[1], s[2]))
+        } else if let Some(exp_idx) = self.expanded_card {
             let (k, s) = palette_for(exp_idx);
             ((k[0], k[1], k[2]), (s[0], s[1], s[2]))
         } else if !self.filtered_indices.is_empty() {
@@ -1031,6 +1300,32 @@ impl AppState {
             .mul(Mat4::scale(card.scale_w.value, card.scale_h.value, 1.0));
         }
 
+        for card in &mut self.dev_cards {
+            active |= card.pos_x.step(dt, self.reduced_motion);
+            active |= card.pos_y.step(dt, self.reduced_motion);
+            active |= card.pos_z.step(dt, self.reduced_motion);
+            active |= card.rot_y.step(dt, self.reduced_motion);
+            active |= card.rot_x.step(dt, self.reduced_motion);
+            active |= card.rot_z.step(dt, self.reduced_motion);
+            active |= card.scale_w.step(dt, self.reduced_motion);
+            active |= card.scale_h.step(dt, self.reduced_motion);
+            active |= card.opacity.step(dt, self.reduced_motion);
+            active |= card.hover.step(dt, self.reduced_motion);
+            active |= card.expand.step(dt, self.reduced_motion);
+            active |= card.curve.step(dt, self.reduced_motion);
+
+            card.current_aspect = (card.scale_w.value / card.scale_h.value.max(0.01)).max(0.35);
+            card.current_model = Mat4::translation(
+                card.pos_x.value,
+                card.pos_y.value,
+                card.pos_z.value,
+            )
+            .mul(Mat4::rotation_y(card.rot_y.value))
+            .mul(Mat4::rotation_x(card.rot_x.value))
+            .mul(Mat4::rotation_z(card.rot_z.value))
+            .mul(Mat4::scale(card.scale_w.value, card.scale_h.value, 1.0));
+        }
+
         active
     }
 
@@ -1038,9 +1333,10 @@ impl AppState {
         if self.using_fallback_3d || self.cinema_mix.value > 0.35 {
             return;
         }
-        if !self.pointer_inside || self.expanded_card.is_some() {
-            if self.hovered_card.is_some() {
+        if !self.pointer_inside || self.is_any_expanded() {
+            if self.hovered_card.is_some() || self.hovered_dev.is_some() {
                 self.hovered_card = None;
+                self.hovered_dev = None;
                 let _ = self.canvas.style().set_property("cursor", "default");
                 self.sync_hud_dom();
             }
@@ -1051,6 +1347,45 @@ impl AppState {
         let Some(vp_inv) = view_proj.inverse() else {
             return;
         };
+
+        if self.view_mode == ViewMode::About {
+            let mut best: Option<(usize, f32)> = None;
+            for (i, card) in self.dev_cards.iter().enumerate() {
+                if card.opacity.value < 0.25 {
+                    continue;
+                }
+                if let Some(dist) = raycast_unit_quad(
+                    self.pointer_ndc[0],
+                    self.pointer_ndc[1],
+                    vp_inv,
+                    card.current_model,
+                ) {
+                    let biased_dist = if self.hovered_dev == Some(i) {
+                        dist - 0.40
+                    } else {
+                        dist
+                    };
+                    if best.map(|(_, d)| biased_dist < d).unwrap_or(true) {
+                        best = Some((i, biased_dist));
+                    }
+                }
+            }
+            let next_dev = best.map(|(i, _)| i);
+            let orbit_settled = (self.dev_orbit.target - self.dev_orbit.value).abs() < 0.08;
+            if let Some(dev_idx) = next_dev {
+                if dev_idx != self.active_dev_idx && orbit_settled && self.hovered_dev != Some(dev_idx) {
+                    self.rotate_dev_orbit_to(dev_idx);
+                }
+            }
+            if next_dev != self.hovered_dev || self.hovered_card.is_some() {
+                self.hovered_card = None;
+                self.hovered_dev = next_dev;
+                let cursor = if next_dev.is_some() { "pointer" } else { "default" };
+                let _ = self.canvas.style().set_property("cursor", cursor);
+                self.sync_hud_dom();
+            }
+            return;
+        }
 
         let is_mobile_spiral = self.width < 760.0 && self.view_mode == ViewMode::Overview;
         let mut best: Option<(usize, f32)> = None;
@@ -1074,7 +1409,8 @@ impl AppState {
         }
 
         let next_hover = best.map(|(i, _)| i);
-        if next_hover != self.hovered_card {
+        if next_hover != self.hovered_card || self.hovered_dev.is_some() {
+            self.hovered_dev = None;
             self.hovered_card = next_hover;
             let cursor = if next_hover.is_some() { "pointer" } else { "grab" };
             let _ = self.canvas.style().set_property("cursor", cursor);
@@ -1160,63 +1496,89 @@ impl AppState {
             self.sec_g.value,
             self.sec_b.value,
         );
-        // Fade Stills cards cleanly out during first half of glide up to Cinema so text & video never collide mid-transition
-        let stills_fade = (1.0 - self.cinema_mix.value * 2.1).clamp(0.0, 1.0);
-        let floor_shadow_alpha = ((1.0 - self.index_mix.value) * stills_fade).clamp(0.0, 1.0);
+        // Fade Stills cards cleanly out during first half of glide up to Cinema or About so plates never collide mid-transition
+        let stills_fade = (1.0 - self.cinema_mix.value * 2.1).clamp(0.0, 1.0)
+            * (1.0 - self.about_mix.value * 2.1).clamp(0.0, 1.0);
+        let floor_shadow_alpha = ((1.0 - self.index_mix.value) * (1.0 - self.cinema_mix.value * 2.1).clamp(0.0, 1.0)).clamp(0.0, 1.0);
+        let about_fade = ((self.about_mix.value - 0.25) / 0.75).clamp(0.0, 1.0);
 
-        let draw_list: Vec<PlateDrawParams> = self
+        let build_draw_param = |kind: PlateKind,
+                                c: &CardMotionState,
+                                fade: f32,
+                                art_zoom: f32|
+         -> PlateDrawParams {
+            let shadow_model = Mat4::translation(
+                c.pos_x.value + 0.08,
+                c.pos_y.value - 0.10,
+                c.pos_z.value - 0.04,
+            )
+            .mul(Mat4::rotation_y(c.rot_y.value))
+            .mul(Mat4::rotation_x(c.rot_x.value))
+            .mul(Mat4::scale(c.scale_w.value * 1.14, c.scale_h.value * 1.14, 1.0));
+
+            let card_bottom_y = c.pos_y.value - c.scale_h.value * 0.5;
+            let floor_elevation = (card_bottom_y - floor_y).max(0.02);
+            let mid_height = (c.pos_y.value - floor_y).max(0.2);
+
+            let sx = c.pos_x.value + mid_height * 0.14;
+            let sz = c.pos_z.value - mid_height * 0.11;
+            let spread = 1.0 + floor_elevation * 0.24;
+            let shadow_w = c.scale_w.value * 1.18 * spread;
+            let shadow_d = (c.scale_h.value * 0.36 + mid_height * 0.26) * spread;
+            let floor_shadow_aspect = (shadow_w / shadow_d.max(0.01)).clamp(0.4, 5.0);
+
+            let floor_shadow_model = Mat4::translation(sx, floor_y + 0.002, sz)
+                .mul(Mat4::rotation_y(c.rot_y.value))
+                .mul(Mat4::rotation_x(-std::f32::consts::FRAC_PI_2))
+                .mul(Mat4::scale(shadow_w, shadow_d, 1.0));
+
+            PlateDrawParams {
+                kind,
+                model: c.current_model,
+                shadow_model,
+                floor_shadow_model,
+                floor_elevation,
+                floor_shadow_aspect,
+                floor_shadow_opacity: floor_shadow_alpha,
+                depth_key: c.pos_z.value,
+                opacity: c.opacity.value * fade,
+                hover: c.hover.value,
+                expand: c.expand.value,
+                card_aspect: c.current_aspect,
+                curve: c.curve.value,
+                art_zoom,
+            }
+        };
+
+        let mut draw_list: Vec<PlateDrawParams> = self
             .cards
             .iter()
             .enumerate()
             .map(|(i, c)| {
-                let shadow_model = Mat4::translation(
-                    c.pos_x.value + 0.08,
-                    c.pos_y.value - 0.10,
-                    c.pos_z.value - 0.04,
-                )
-                .mul(Mat4::rotation_y(c.rot_y.value))
-                .mul(Mat4::rotation_x(c.rot_x.value))
-                .mul(Mat4::scale(c.scale_w.value * 1.14, c.scale_h.value * 1.14, 1.0));
-
-                // Cast perspective floor shadow projected downward onto unified floor (`y = floor_y`)
-                let card_bottom_y = c.pos_y.value - c.scale_h.value * 0.5;
-                let floor_elevation = (card_bottom_y - floor_y).max(0.02);
-                let mid_height = (c.pos_y.value - floor_y).max(0.2);
-
-                let sx = c.pos_x.value + mid_height * 0.14;
-                let sz = c.pos_z.value - mid_height * 0.11;
-                let spread = 1.0 + floor_elevation * 0.24;
-                let shadow_w = c.scale_w.value * 1.18 * spread;
-                let shadow_d = (c.scale_h.value * 0.36 + mid_height * 0.26) * spread;
-                let floor_shadow_aspect = (shadow_w / shadow_d.max(0.01)).clamp(0.4, 5.0);
-
-                let floor_shadow_model = Mat4::translation(sx, floor_y + 0.002, sz)
-                    .mul(Mat4::rotation_y(c.rot_y.value))
-                    .mul(Mat4::rotation_x(-std::f32::consts::FRAC_PI_2))
-                    .mul(Mat4::scale(shadow_w, shadow_d, 1.0));
-
-                PlateDrawParams {
-                    index: i,
-                    model: c.current_model,
-                    shadow_model,
-                    floor_shadow_model,
-                    floor_elevation,
-                    floor_shadow_aspect,
-                    floor_shadow_opacity: floor_shadow_alpha,
-                    depth_key: c.pos_z.value,
-                    opacity: c.opacity.value * stills_fade,
-                    hover: c.hover.value,
-                    expand: c.expand.value,
-                    card_aspect: c.current_aspect,
-                    curve: c.curve.value,
-                    art_zoom: if self.expanded_card == Some(i) {
-                        self.zoom_spring.value.clamp(1.0, 2.40)
-                    } else {
-                        1.0
-                    },
-                }
+                let zoom = if self.expanded_card == Some(i) {
+                    self.zoom_spring.value.clamp(1.0, 2.40)
+                } else {
+                    1.0
+                };
+                build_draw_param(PlateKind::Exhibition(i), c, stills_fade, zoom)
             })
             .collect();
+
+        if about_fade > 0.005 {
+            for (i, c) in self.dev_cards.iter().enumerate() {
+                let zoom = if self.expanded_dev == Some(i) {
+                    self.zoom_spring.value.clamp(1.0, 2.40)
+                } else {
+                    1.0
+                };
+                draw_list.push(build_draw_param(
+                    PlateKind::Developer(i),
+                    c,
+                    about_fade,
+                    zoom,
+                ));
+            }
+        }
 
         if let Some(ref mut renderer) = self.renderer {
             renderer.render_frame(
@@ -1258,7 +1620,8 @@ impl AppState {
                         let m = el.get_attribute("data-mode").unwrap_or_default();
                         let active = (m == "overview" && self.view_mode == ViewMode::Overview)
                             || (m == "index" && self.view_mode == ViewMode::Index)
-                            || (m == "films" && self.view_mode == ViewMode::Films);
+                            || (m == "films" && self.view_mode == ViewMode::Films)
+                            || (m == "about" && self.view_mode == ViewMode::About);
                         let _ = el.class_list().toggle_with_force("is-active", active);
                         let _ = el.set_attribute("aria-pressed", if active { "true" } else { "false" });
                     }
@@ -1279,39 +1642,45 @@ impl AppState {
             }
         }
 
-        if let Some(filters_hud) = self.document.get_element_by_id("stills-filters") {
-            let hide = self.view_mode == ViewMode::Films || self.expanded_card.is_some() || self.info_panel_open;
-            let _ = filters_hud.set_attribute("data-hidden", if hide { "true" } else { "false" });
-        }
-
         if let Some(dock) = self
             .document
             .query_selector(".hud-bottom-left")
             .ok()
             .flatten()
         {
-            let hide_dock = self.expanded_card.is_some() || self.info_panel_open;
+            let hide_dock =
+                self.is_any_expanded() || self.auth_open || self.view_mode == ViewMode::About;
             let _ = dock.set_attribute("data-hidden", if hide_dock { "true" } else { "false" });
+            let align = if self.view_mode == ViewMode::Films { "left" } else { "center" };
+            let _ = dock.set_attribute("data-dock-align", align);
         }
 
-        // Show upward "Motion Archive" transition pill cleanly when reaching Plates 11-12 at end of Overview!
+        // Keep end-scroll cue hidden so scrolling past the last card never pushes to Videos
         if let Some(end_cue) = self.document.get_element_by_id("end-scroll-cue") {
-            let max_s = (self.filtered_indices.len().saturating_sub(1)) as f32;
-            let near_end = self.view_mode == ViewMode::Overview
-                && self.expanded_card.is_none()
-                && self.scroll_spring.target >= (max_s - 0.65).max(0.0);
-            let _ = end_cue.set_attribute("data-visible", if near_end { "true" } else { "false" });
+            let _ = end_cue.set_attribute("data-visible", "false");
         }
 
         if let Some(pill) = self.document.get_element_by_id("hover-telemetry") {
-            if self.expanded_card.is_none() && self.view_mode != ViewMode::Films {
-                if let Some(h) = self.hovered_card {
-                    let w = &EXHIBITION_WORKS[h];
+            if !self.is_any_expanded() && self.view_mode != ViewMode::Films {
+                if let Some(h_dev) = self.hovered_dev {
+                    let d = &DEVELOPER_TEAM[h_dev];
                     if let Some(label) = self.document.get_element_by_id("hover-telemetry-text") {
                         label.set_text_content(Some(&format!(
                             "{} — {} · {}",
-                            w.number, w.title, w.dimensions
+                            d.number, d.name, d.role
                         )));
+                    }
+                    let _ = pill.class_list().add_1("is-visible");
+                } else if let Some(h) = self.hovered_card {
+                    let title = if !self.video_state.items.is_empty() {
+                        self.video_state.items[h % self.video_state.items.len()]
+                            .title
+                            .as_str()
+                    } else {
+                        EXHIBITION_WORKS[h].title
+                    };
+                    if let Some(label) = self.document.get_element_by_id("hover-telemetry-text") {
+                        label.set_text_content(Some(title));
                     }
                     let _ = pill.class_list().add_1("is-visible");
                 } else {
@@ -1323,7 +1692,23 @@ impl AppState {
         }
 
         if let Some(inspect_hud) = self.document.get_element_by_id("inspect-overlay") {
-            if let Some(exp_idx) = self.expanded_card {
+            if let Some(exp_dev) = self.expanded_dev {
+                let d = &DEVELOPER_TEAM[exp_dev];
+                let _ = inspect_hud.set_attribute("data-open", "true");
+                let _ = inspect_hud.set_attribute("aria-hidden", "false");
+                if let Some(el) = self.document.get_element_by_id("inspect-num") {
+                    el.set_text_content(Some(&format!("PORTRAIT {} · DEVELOPER", d.number)));
+                }
+                if let Some(el) = self.document.get_element_by_id("inspect-title") {
+                    el.set_text_content(Some(d.name));
+                }
+                if let Some(el) = self.document.get_element_by_id("inspect-meta") {
+                    el.set_text_content(Some(d.role));
+                }
+                if let Some(el) = self.document.get_element_by_id("inspect-note") {
+                    el.set_text_content(Some(d.note));
+                }
+            } else if let Some(exp_idx) = self.expanded_card {
                 let w = &EXHIBITION_WORKS[exp_idx];
                 let _ = inspect_hud.set_attribute("data-open", "true");
                 let _ = inspect_hud.set_attribute("aria-hidden", "false");
@@ -1348,36 +1733,15 @@ impl AppState {
             }
         }
 
-        if let Some(studio_el) = self.document.get_element_by_id("exhibition-sheet") {
-            let _ = studio_el.set_attribute(
-                "data-open",
-                if self.info_panel_open { "true" } else { "false" },
-            );
-            let _ = studio_el.set_attribute(
-                "aria-hidden",
-                if self.info_panel_open { "false" } else { "true" },
-            );
-        }
+        self.sync_auth_dom();
+        self.sync_about_dev_label();
 
-        let is_films_glass = self.cinema_mix.value >= 0.52;
-        self.last_films_glass = is_films_glass;
-        let filters_hidden =
-            self.view_mode == ViewMode::Films || self.cinema_mix.target > 0.5 || self.expanded_card.is_some() || self.info_panel_open;
-        let max_s = (self.filtered_indices.len().saturating_sub(1)) as f32;
-        let near_end = self.view_mode == ViewMode::Overview
-            && self.expanded_card.is_none()
-            && self.scroll_spring.target >= (max_s - 0.65).max(0.0);
-        self.last_near_end = near_end;
-        let hover_vis = self.expanded_card.is_none() && !is_films_glass && self.hovered_card.is_some();
-        liquid_ui::sync_active_glass_panes(
-            &self.document,
-            is_films_glass,
-            filters_hidden,
-            near_end,
-            hover_vis,
-            self.expanded_card.is_some(),
-            self.info_panel_open,
-        );
+        self.last_films_glass = self.cinema_mix.value >= 0.52;
+        self.last_about_glass = self.about_mix.value >= 0.45;
+        self.last_near_end = self.view_mode == ViewMode::Overview
+            && !self.is_any_expanded()
+            && self.scroll_spring.target >= ((self.filtered_indices.len().saturating_sub(1)) as f32 - 0.65).max(0.0);
+        self.refresh_glass_panes();
         self.sync_scroll_feedback();
     }
 }
@@ -1473,6 +1837,7 @@ fn fetch_server_videos(state: Rc<RefCell<AppState>>) {
                                 s.last_progress_key.clear();
                                 s.sync_scroll_feedback();
                             }
+                            fetch_comments_for_active(st_text.clone());
                         }
                     }) as Box<dyn FnMut(JsValue)>);
                     let _ = text_promise.then(&on_text);
@@ -1510,6 +1875,7 @@ fn fetch_static_manifest(state: Rc<RefCell<AppState>>) {
                                 s.last_progress_key.clear();
                                 s.sync_scroll_feedback();
                             }
+                            fetch_comments_for_active(st_text.clone());
                         }
                     }) as Box<dyn FnMut(JsValue)>);
                     let _ = text_promise.then(&on_text);
@@ -1520,6 +1886,346 @@ fn fetch_static_manifest(state: Rc<RefCell<AppState>>) {
     }) as Box<dyn FnMut(JsValue)>);
     let _ = promise.then(&on_resp);
     on_resp.forget();
+}
+
+fn storage_get(window: &Window, key: &str) -> Option<String> {
+    let ls = js_sys::Reflect::get(window, &JsValue::from_str("localStorage")).ok()?;
+    if ls.is_null() || ls.is_undefined() {
+        return None;
+    }
+    let get_fn = js_sys::Reflect::get(&ls, &JsValue::from_str("getItem"))
+        .ok()?
+        .dyn_into::<js_sys::Function>()
+        .ok()?;
+    get_fn
+        .call1(&ls, &JsValue::from_str(key))
+        .ok()?
+        .as_string()
+        .filter(|s| !s.is_empty())
+}
+
+fn storage_set(window: &Window, key: &str, val: &str) {
+    if let Ok(ls) = js_sys::Reflect::get(window, &JsValue::from_str("localStorage")) {
+        if let Ok(set_fn) = js_sys::Reflect::get(&ls, &JsValue::from_str("setItem"))
+            .and_then(|v| v.dyn_into::<js_sys::Function>())
+        {
+            let _ = set_fn.call2(&ls, &JsValue::from_str(key), &JsValue::from_str(val));
+        }
+    }
+}
+
+fn storage_remove(window: &Window, key: &str) {
+    if let Ok(ls) = js_sys::Reflect::get(window, &JsValue::from_str("localStorage")) {
+        if let Ok(rm_fn) = js_sys::Reflect::get(&ls, &JsValue::from_str("removeItem"))
+            .and_then(|v| v.dyn_into::<js_sys::Function>())
+        {
+            let _ = rm_fn.call1(&ls, &JsValue::from_str(key));
+        }
+    }
+}
+
+fn json_escape_client(input: &str) -> String {
+    let mut out = String::with_capacity(input.len() + 8);
+    for ch in input.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+fn html_escape_client(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+}
+
+fn extract_json_str_client(obj: &str, key: &str) -> Option<String> {
+    let needle = format!("\"{}\"", key);
+    let kp = obj.find(&needle)?;
+    let after = &obj[kp + needle.len()..];
+    let cp = after.find(':')?;
+    let rest = after[cp + 1..].trim_start();
+    if !rest.starts_with('"') {
+        return None;
+    }
+    let body = &rest[1..];
+    let mut out = String::new();
+    let mut esc = false;
+    for ch in body.chars() {
+        if esc {
+            out.push(ch);
+            esc = false;
+        } else if ch == '\\' {
+            esc = true;
+        } else if ch == '"' {
+            return Some(out);
+        } else {
+            out.push(ch);
+        }
+    }
+    None
+}
+
+fn set_feedback(doc: &Document, id: &str, msg: &str) {
+    if let Some(el) = doc.get_element_by_id(id) {
+        el.set_text_content(Some(msg));
+    }
+}
+
+fn render_comments_from_json(doc: &Document, json_text: &str) {
+    let Some(list_el) = doc.get_element_by_id("comments-list") else {
+        return;
+    };
+    let mut html = String::new();
+    let mut count = 0usize;
+    let mut idx = json_text.find("\"comments\"").unwrap_or(0);
+    while let Some(pos) = json_text[idx..].find('{') {
+        let obj_start = idx + pos;
+        let Some(end_rel) = json_text[obj_start..].find('}') else {
+            break;
+        };
+        let obj = &json_text[obj_start..=obj_start + end_rel];
+        idx = obj_start + end_rel + 1;
+        if let (Some(handle), Some(text)) = (
+            extract_json_str_client(obj, "handle"),
+            extract_json_str_client(obj, "text"),
+        ) {
+            count += 1;
+            html.push_str(&format!(
+                r#"<div class="comment-item"><div class="comment-item__meta"><span>@{}</span></div><p class="comment-item__text">{}</p></div>"#,
+                html_escape_client(&handle),
+                html_escape_client(&text)
+            ));
+        }
+    }
+    if count == 0 {
+        html.push_str(r#"<p class="comments-empty">No comments yet. Start the conversation.</p>"#);
+    }
+    list_el.set_inner_html(&html);
+    if let Some(heading) = doc.get_element_by_id("comments-heading") {
+        heading.set_text_content(Some(&format!("COMMENTS ({})", count)));
+    }
+}
+
+fn fetch_comments_for_active(state: Rc<RefCell<AppState>>) {
+    let (window, doc, slug) = {
+        let s = state.borrow();
+        let slug = s
+            .video_state
+            .items
+            .get(s.video_state.active_index)
+            .map(|v| v.slug.clone())
+            .unwrap_or_default();
+        (s.window.clone(), s.document.clone(), slug)
+    };
+    if slug.is_empty() {
+        return;
+    }
+    let url = format!("/api/comments?slug={}", slug);
+    let promise = window.fetch_with_str(&url);
+    let on_resp = Closure::wrap(Box::new(move |val: JsValue| {
+        if let Ok(resp) = val.dyn_into::<Response>() {
+            if resp.ok() {
+                if let Ok(text_promise) = resp.text() {
+                    let doc_c = doc.clone();
+                    let on_text = Closure::wrap(Box::new(move |txt: JsValue| {
+                        if let Some(json_str) = txt.as_string() {
+                            render_comments_from_json(&doc_c, &json_str);
+                        }
+                    }) as Box<dyn FnMut(JsValue)>);
+                    let _ = text_promise.then(&on_text);
+                    on_text.forget();
+                }
+            }
+        }
+    }) as Box<dyn FnMut(JsValue)>);
+    let _ = promise.then(&on_resp);
+    on_resp.forget();
+}
+
+fn submit_auth_login(state: Rc<RefCell<AppState>>) {
+    let (window, doc, identifier) = {
+        let s = state.borrow();
+        let val = s
+            .document
+            .get_element_by_id("auth-identifier-input")
+            .and_then(|e| e.dyn_into::<HtmlInputElement>().ok())
+            .map(|i| i.value().trim().to_string())
+            .unwrap_or_default();
+        (s.window.clone(), s.document.clone(), val)
+    };
+    if identifier.len() < 3 {
+        set_feedback(&doc, "auth-feedback", "Please enter a valid email or phone number.");
+        return;
+    }
+    set_feedback(&doc, "auth-feedback", "Signing in…");
+    let body = format!("{{\"identifier\":\"{}\"}}", json_escape_client(&identifier));
+    let init = web_sys::RequestInit::new();
+    init.set_method("POST");
+    init.set_body(&JsValue::from_str(&body));
+    let headers = js_sys::Object::new();
+    let _ = js_sys::Reflect::set(
+        &headers,
+        &JsValue::from_str("Content-Type"),
+        &JsValue::from_str("application/json"),
+    );
+    init.set_headers(&headers);
+
+    let promise = window.fetch_with_str_and_init("/api/auth/login", &init);
+    let st_ok = state.clone();
+    let doc_ok = doc.clone();
+    let doc_err = doc.clone();
+    let on_resp = Closure::wrap(Box::new(move |val: JsValue| {
+        if let Ok(resp) = val.dyn_into::<Response>() {
+            let ok = resp.ok();
+            if let Ok(tp) = resp.text() {
+                let st_t = st_ok.clone();
+                let doc_t = doc_ok.clone();
+                let on_text = Closure::wrap(Box::new(move |txt: JsValue| {
+                    let s_txt = txt.as_string().unwrap_or_default();
+                    if ok {
+                        if let (Some(token), Some(handle)) = (
+                            extract_json_str_client(&s_txt, "token"),
+                            extract_json_str_client(&s_txt, "handle"),
+                        ) {
+                            if let Ok(mut s) = st_t.try_borrow_mut() {
+                                storage_set(&s.window, "gn_auth_token", &token);
+                                storage_set(&s.window, "gn_auth_handle", &handle);
+                                s.auth_token = Some(token);
+                                s.auth_handle = Some(handle);
+                                s.auth_open = false;
+                                s.sync_hud_dom();
+                            }
+                            set_feedback(&doc_t, "auth-feedback", "");
+                            set_feedback(&doc_t, "comment-feedback", "");
+                        }
+                    } else {
+                        let err = extract_json_str_client(&s_txt, "error")
+                            .unwrap_or_else(|| "Sign-in failed. Please try again.".into());
+                        set_feedback(&doc_t, "auth-feedback", &err);
+                    }
+                }) as Box<dyn FnMut(JsValue)>);
+                let _ = tp.then(&on_text);
+                on_text.forget();
+            }
+        }
+    }) as Box<dyn FnMut(JsValue)>);
+    let on_fail = Closure::wrap(Box::new(move |_e: JsValue| {
+        set_feedback(&doc_err, "auth-feedback", "Could not reach server.");
+    }) as Box<dyn FnMut(JsValue)>);
+    let _ = promise.then2(&on_resp, &on_fail);
+    on_resp.forget();
+    on_fail.forget();
+}
+
+fn submit_auth_logout(state: Rc<RefCell<AppState>>) {
+    let (window, token) = {
+        let mut s = state.borrow_mut();
+        storage_remove(&s.window, "gn_auth_token");
+        storage_remove(&s.window, "gn_auth_handle");
+        let tok = s.auth_token.take();
+        s.auth_handle = None;
+        s.sync_hud_dom();
+        (s.window.clone(), tok)
+    };
+    if let Some(tok) = token {
+        let init = web_sys::RequestInit::new();
+        init.set_method("POST");
+        let headers = js_sys::Object::new();
+        let _ = js_sys::Reflect::set(
+            &headers,
+            &JsValue::from_str("Authorization"),
+            &JsValue::from_str(&format!("Bearer {}", tok)),
+        );
+        init.set_headers(&headers);
+        let p = window.fetch_with_str_and_init("/api/auth/logout", &init);
+        swallow_rejection(p);
+    }
+}
+
+fn submit_comment(state: Rc<RefCell<AppState>>) {
+    let (window, doc, slug, token, text) = {
+        let mut s = state.borrow_mut();
+        let tok = s.auth_token.clone();
+        if tok.is_none() {
+            s.auth_open = true;
+            s.sync_hud_dom();
+            set_feedback(&s.document, "auth-feedback", "Please sign in first to comment.");
+            return;
+        }
+        let slug = s
+            .video_state
+            .items
+            .get(s.video_state.active_index)
+            .map(|v| v.slug.clone())
+            .unwrap_or_default();
+        let text = s
+            .document
+            .get_element_by_id("comment-input")
+            .and_then(|e| e.dyn_into::<HtmlInputElement>().ok())
+            .map(|i| i.value().trim().to_string())
+            .unwrap_or_default();
+        (s.window.clone(), s.document.clone(), slug, tok.unwrap_or_default(), text)
+    };
+    if text.is_empty() {
+        set_feedback(&doc, "comment-feedback", "Write something before posting.");
+        return;
+    }
+    set_feedback(&doc, "comment-feedback", "Posting…");
+    let body = format!(
+        "{{\"slug\":\"{}\",\"text\":\"{}\"}}",
+        json_escape_client(&slug),
+        json_escape_client(&text)
+    );
+    let init = web_sys::RequestInit::new();
+    init.set_method("POST");
+    init.set_body(&JsValue::from_str(&body));
+    let headers = js_sys::Object::new();
+    let _ = js_sys::Reflect::set(
+        &headers,
+        &JsValue::from_str("Content-Type"),
+        &JsValue::from_str("application/json"),
+    );
+    let _ = js_sys::Reflect::set(
+        &headers,
+        &JsValue::from_str("Authorization"),
+        &JsValue::from_str(&format!("Bearer {}", token)),
+    );
+    init.set_headers(&headers);
+
+    let promise = window.fetch_with_str_and_init("/api/comments", &init);
+    let st_ok = state.clone();
+    let doc_ok = doc.clone();
+    let doc_err = doc.clone();
+    let on_resp = Closure::wrap(Box::new(move |val: JsValue| {
+        if let Ok(resp) = val.dyn_into::<Response>() {
+            if resp.ok() {
+                if let Some(input) = doc_ok
+                    .get_element_by_id("comment-input")
+                    .and_then(|e| e.dyn_into::<HtmlInputElement>().ok())
+                {
+                    input.set_value("");
+                }
+                set_feedback(&doc_ok, "comment-feedback", "Posted.");
+                fetch_comments_for_active(st_ok.clone());
+            } else {
+                set_feedback(&doc_ok, "comment-feedback", "Please sign in again to post.");
+            }
+        }
+    }) as Box<dyn FnMut(JsValue)>);
+    let on_fail = Closure::wrap(Box::new(move |_e: JsValue| {
+        set_feedback(&doc_err, "comment-feedback", "Could not reach server.");
+    }) as Box<dyn FnMut(JsValue)>);
+    let _ = promise.then2(&on_resp, &on_fail);
+    on_resp.forget();
+    on_fail.forget();
 }
 
 #[wasm_bindgen(start)]
@@ -1711,12 +2417,12 @@ pub fn start() -> Result<(), JsValue> {
                     s.last_drag_y = cy;
                     s.last_drag_ms = now;
 
-                    if s.expanded_card.is_some() {
+                    if s.is_any_expanded() {
                         s.inspect_yaw.target =
                             (s.inspect_yaw.target + dx * 0.0055).clamp(-0.55, 0.55);
                         s.inspect_pitch.target =
                             (s.inspect_pitch.target - dy * 0.0055).clamp(-0.42, 0.42);
-                    } else {
+                    } else if s.view_mode != ViewMode::About {
                         let gain = if is_touch { 0.022 } else { 0.010 };
                         let delta_scroll = -dy * gain - dx * (gain * 0.5);
                         let inst_vel = (delta_scroll / dt_s).clamp(-14.0, 14.0);
@@ -1777,30 +2483,47 @@ pub fn start() -> Result<(), JsValue> {
                     ];
                     s.pointer_inside = true;
 
-                    if s.expanded_card.is_some() {
+                    if s.is_any_expanded() {
                         let (vp, _) = s.camera_matrices();
-                        let hit_expanded =
-                            if let (Some(inv), Some(exp)) = (vp.inverse(), s.expanded_card) {
-                                raycast_unit_quad(
-                                    s.pointer_ndc[0],
-                                    s.pointer_ndc[1],
-                                    inv,
-                                    s.cards[exp].current_model,
-                                )
-                                .is_some()
-                            } else {
-                                false
-                            };
+                        let active_model = if let Some(exp) = s.expanded_card {
+                            Some(s.cards[exp].current_model)
+                        } else if let Some(exp_dev) = s.expanded_dev {
+                            Some(s.dev_cards[exp_dev].current_model)
+                        } else {
+                            None
+                        };
+                        let hit_expanded = if let (Some(inv), Some(model)) = (vp.inverse(), active_model) {
+                            raycast_unit_quad(
+                                s.pointer_ndc[0],
+                                s.pointer_ndc[1],
+                                inv,
+                                model,
+                            )
+                            .is_some()
+                        } else {
+                            false
+                        };
                         if !hit_expanded {
                             s.close_inspect();
                         }
                     } else {
                         s.update_raycast_hover();
-                        if let Some(hit) = s.hovered_card {
-                            s.open_inspect(hit);
+                        if let Some(hit_dev) = s.hovered_dev {
+                            s.open_inspect_dev(hit_dev);
+                        } else if let Some(hit) = s.hovered_card {
+                            let v_len = s.video_state.items.len();
+                            if v_len > 0 {
+                                s.video_state.active_index = hit % v_len;
+                            }
+                            s.video_state.is_playing = true;
+                            s.enter_films();
+                            drop(s);
+                            fetch_comments_for_active(st.clone());
+                            schedule_frame(st.clone());
+                            return;
                         }
                     }
-                } else if s.expanded_card.is_none() && s.view_mode != ViewMode::Films {
+                } else if !s.is_any_expanded() && s.view_mode != ViewMode::Films && s.view_mode != ViewMode::About {
                     let glide = (s.drag_vel * 0.24).clamp(-3.2, 3.2);
                     if glide.abs() > 0.05 {
                         s.advance_cascade_or_enter_films(glide);
@@ -1821,6 +2544,7 @@ pub fn start() -> Result<(), JsValue> {
                 if s.is_touch_drag {
                     s.pointer_inside = false;
                     s.hovered_card = None;
+                    s.hovered_dev = None;
                 }
                 s.drag_vel = 0.0;
             }
@@ -1830,102 +2554,58 @@ pub fn start() -> Result<(), JsValue> {
         cb.forget();
     }
 
-    // 6. Touch Swipe inside Cinema Stage to pull back down cleanly to Images on Mobile / Safari iOS
+    // 6. Auto-hide ONLY top header when scrolling down in Videos, reveal on scroll up
+    // (keep bottom-left mode switch visible so it never turns into an empty ghost pill)
     if let Some(cinema_el) = document.get_element_by_id("cinema-stage") {
         let st = state.clone();
-        let cb_start = Closure::wrap(Box::new(move |e: TouchEvent| {
-            let skip_interactive = e
-                .target()
-                .and_then(|t| t.dyn_into::<Element>().ok())
-                .and_then(|el| el.closest("button, input, a, .cinema-playlist, .cinema-scrubber-bar").ok().flatten())
-                .is_some();
-            if skip_interactive {
-                return;
-            }
-            if let Some(t) = e.touches().get(0) {
-                if let Ok(mut s) = st.try_borrow_mut() {
-                    s.cinema_touch_start_y = Some(t.client_y() as f32);
-                    s.cinema_touch_pull_y = 0.0;
+        let cinema_c = cinema_el.clone();
+        let cb = Closure::wrap(Box::new(move || {
+            if let Ok(mut s) = st.try_borrow_mut() {
+                if s.view_mode != ViewMode::Films {
+                    return;
                 }
-            }
-        }) as Box<dyn FnMut(TouchEvent)>);
-        let touch_opts = web_sys::AddEventListenerOptions::new();
-        touch_opts.set_passive(true);
-        cinema_el.add_event_listener_with_callback_and_add_event_listener_options(
-            "touchstart",
-            cb_start.as_ref().unchecked_ref(),
-            &touch_opts,
-        )?;
-        cb_start.forget();
-
-        let st2 = state.clone();
-        let cb_move = Closure::wrap(Box::new(move |e: TouchEvent| {
-            if let Some(t) = e.touches().get(0) {
-                let mut need_frame = false;
-                if let Ok(mut s) = st2.try_borrow_mut() {
-                    if let Some(start_y) = s.cinema_touch_start_y {
-                        let dy = (t.client_y() as f32 - start_y).max(0.0);
-                        if dy > 64.0 {
-                            s.cinema_touch_start_y = None;
-                            s.cinema_touch_pull_y = 0.0;
-                            s.cinema_pull_spring.snap(0.0);
-                            s.return_from_films();
-                            need_frame = true;
-                        } else if dy > 4.0 {
-                            s.cinema_touch_pull_y = dy;
-                            s.cinema_pull_spring.target = dy * 0.38;
-                            need_frame = true;
-                        }
+                let y = cinema_c.scroll_top();
+                let prev = s.last_cinema_scroll_y;
+                let mut changed = false;
+                if y > 36 && y > prev + 4 && !s.header_hidden {
+                    s.header_hidden = true;
+                    if let Some(hdr) = s.document.get_element_by_id("main-header") {
+                        let _ = hdr.set_attribute("data-hidden", "true");
                     }
+                    changed = true;
+                } else if (y < prev - 4 || y <= 24) && s.header_hidden {
+                    s.header_hidden = false;
+                    if let Some(hdr) = s.document.get_element_by_id("main-header") {
+                        let _ = hdr.remove_attribute("data-hidden");
+                    }
+                    changed = true;
                 }
-                if need_frame {
-                    schedule_frame(st2.clone());
-                }
-            }
-        }) as Box<dyn FnMut(TouchEvent)>);
-        cinema_el.add_event_listener_with_callback_and_add_event_listener_options(
-            "touchmove",
-            cb_move.as_ref().unchecked_ref(),
-            &touch_opts,
-        )?;
-        cb_move.forget();
-
-        let st3 = state.clone();
-        let cb_end = Closure::wrap(Box::new(move |_e: TouchEvent| {
-            let mut need_frame = false;
-            if let Ok(mut s) = st3.try_borrow_mut() {
-                if s.cinema_touch_pull_y > 0.0 || s.cinema_pull_spring.target > 0.0 {
-                    s.cinema_touch_start_y = None;
-                    s.cinema_touch_pull_y = 0.0;
-                    s.cinema_pull_spring.target = 0.0;
-                    need_frame = true;
-                } else {
-                    s.cinema_touch_start_y = None;
+                s.last_cinema_scroll_y = y;
+                if changed {
+                    s.refresh_glass_panes();
                 }
             }
-            if need_frame {
-                schedule_frame(st3.clone());
-            }
-        }) as Box<dyn FnMut(TouchEvent)>);
+        }) as Box<dyn FnMut()>);
+        let opts = web_sys::AddEventListenerOptions::new();
+        opts.set_passive(true);
         cinema_el.add_event_listener_with_callback_and_add_event_listener_options(
-            "touchend",
-            cb_end.as_ref().unchecked_ref(),
-            &touch_opts,
+            "scroll",
+            cb.as_ref().unchecked_ref(),
+            &opts,
         )?;
-        cinema_el.add_event_listener_with_callback_and_add_event_listener_options(
-            "touchcancel",
-            cb_end.as_ref().unchecked_ref(),
-            &touch_opts,
-        )?;
-        cb_end.forget();
+        cb.forget();
     }
 
-    // 7. Wheel -> normalizes pixels/lines/pages across browsers, advances cascade, or exits Cinema smoothly
+    // 7. Wheel -> normalizes pixels/lines/pages across browsers on the 3D gallery stage;
+    // lets Videos, About, and Sign-In modal scroll natively without jumping pages!
     {
         let st = state.clone();
         let cb = Closure::wrap(Box::new(move |e: WheelEvent| {
-            e.prevent_default();
             if let Ok(mut s) = st.try_borrow_mut() {
+                if s.view_mode == ViewMode::Films || s.view_mode == ViewMode::About || s.auth_open {
+                    return;
+                }
+                e.prevent_default();
                 let mode_scale = match e.delta_mode() {
                     1 => 24.0,
                     2 => 360.0,
@@ -1933,7 +2613,7 @@ pub fn start() -> Result<(), JsValue> {
                 };
                 let dy = (e.delta_y() as f32) * mode_scale;
                 let dx = (e.delta_x() as f32) * mode_scale;
-                if s.expanded_card.is_some() {
+                if s.is_any_expanded() {
                     s.zoom_spring.target = (s.zoom_spring.target - dy * 0.0014).clamp(1.0, 2.40);
                 } else {
                     let gain = if s.view_mode == ViewMode::Index { 0.0038 } else { 0.0054 };
@@ -1966,20 +2646,26 @@ pub fn start() -> Result<(), JsValue> {
             let dur = v_clone.duration();
             if dur.is_finite() && dur > 0.0 {
                 let pct = (cur / dur * 100.0).clamp(0.0, 100.0);
-                if let Some(scrub) = doc_clone
-                    .get_element_by_id("cinema-scrubber")
-                    .and_then(|e| e.dyn_into::<HtmlInputElement>().ok())
-                {
-                    scrub.set_value(&format!("{:.2}", pct));
+                let pct_str = format!("{:.2}", pct);
+                for id in ["cinema-scrubber", "fs-scrubber"] {
+                    if let Some(scrub) = doc_clone
+                        .get_element_by_id(id)
+                        .and_then(|e| e.dyn_into::<HtmlInputElement>().ok())
+                    {
+                        scrub.set_value(&pct_str);
+                    }
                 }
-                if let Some(time_el) = doc_clone.get_element_by_id("cinema-time") {
-                    time_el.set_text_content(Some(&format!(
-                        "{:02}:{:02} / {:02}:{:02}",
-                        (cur as u32) / 60,
-                        (cur as u32) % 60,
-                        (dur as u32) / 60,
-                        (dur as u32) % 60,
-                    )));
+                let time_str = format!(
+                    "{:02}:{:02} / {:02}:{:02}",
+                    (cur as u32) / 60,
+                    (cur as u32) % 60,
+                    (dur as u32) / 60,
+                    (dur as u32) % 60,
+                );
+                for id in ["cinema-time", "fs-time"] {
+                    if let Some(time_el) = doc_clone.get_element_by_id(id) {
+                        time_el.set_text_content(Some(&time_str));
+                    }
                 }
             }
         }) as Box<dyn FnMut()>);
@@ -1987,43 +2673,71 @@ pub fn start() -> Result<(), JsValue> {
         cb.forget();
     }
 
-    if let Some(scrub_el) = document.get_element_by_id("cinema-scrubber") {
-        let doc_c = document.clone();
-        let cb = Closure::wrap(Box::new(move || {
-            if let (Some(scrub), Some(vid)) = (
-                doc_c
-                    .get_element_by_id("cinema-scrubber")
-                    .and_then(|e| e.dyn_into::<HtmlInputElement>().ok()),
-                doc_c
-                    .get_element_by_id("cinema-video")
-                    .and_then(|e| e.dyn_into::<HtmlVideoElement>().ok()),
-            ) {
-                if let Ok(pct) = scrub.value().parse::<f64>() {
-                    let dur = vid.duration();
-                    if dur.is_finite() && dur > 0.0 {
-                        vid.set_current_time((pct / 100.0) * dur);
+    for scrub_id in ["cinema-scrubber", "fs-scrubber"] {
+        if let Some(scrub_el) = document.get_element_by_id(scrub_id) {
+            let doc_c = document.clone();
+            let id_owned = scrub_id.to_string();
+            let cb = Closure::wrap(Box::new(move || {
+                if let (Some(scrub), Some(vid)) = (
+                    doc_c
+                        .get_element_by_id(&id_owned)
+                        .and_then(|e| e.dyn_into::<HtmlInputElement>().ok()),
+                    doc_c
+                        .get_element_by_id("cinema-video")
+                        .and_then(|e| e.dyn_into::<HtmlVideoElement>().ok()),
+                ) {
+                    if let Ok(pct) = scrub.value().parse::<f64>() {
+                        let dur = vid.duration();
+                        if dur.is_finite() && dur > 0.0 {
+                            vid.set_current_time((pct / 100.0) * dur);
+                        }
                     }
                 }
-            }
-        }) as Box<dyn FnMut()>);
-        scrub_el.add_event_listener_with_callback("input", cb.as_ref().unchecked_ref())?;
-        cb.forget();
+            }) as Box<dyn FnMut()>);
+            scrub_el.add_event_listener_with_callback("input", cb.as_ref().unchecked_ref())?;
+            cb.forget();
+        }
     }
 
-    // 9. Keyboard shortcuts
+    // 9. Keyboard shortcuts (handle Enter in inputs; skip gallery shortcuts while typing)
     {
         let st = state.clone();
         let cb = Closure::wrap(Box::new(move |e: KeyboardEvent| {
+            let input_id = e
+                .target()
+                .and_then(|t| t.dyn_into::<Element>().ok())
+                .filter(|el| {
+                    let tag = el.tag_name();
+                    tag.eq_ignore_ascii_case("INPUT") || tag.eq_ignore_ascii_case("TEXTAREA")
+                })
+                .map(|el| el.id());
+            if let Some(id) = input_id {
+                if e.key() == "Enter" {
+                    e.prevent_default();
+                    if id == "comment-input" {
+                        submit_comment(st.clone());
+                    } else if id == "auth-identifier-input" {
+                        submit_auth_login(st.clone());
+                    }
+                    return;
+                }
+                if e.key() != "Escape" {
+                    return;
+                }
+            }
             if let Ok(mut s) = st.try_borrow_mut() {
                 match e.key().as_str() {
                     "Escape" => {
-                        if s.expanded_card.is_some() {
+                        if s.is_any_expanded() {
                             s.close_inspect();
-                        } else if s.info_panel_open {
-                            s.info_panel_open = false;
+                        } else if s.auth_open {
+                            s.auth_open = false;
                             s.sync_hud_dom();
                         } else if s.view_mode == ViewMode::Films {
                             s.return_from_films();
+                        } else if s.view_mode == ViewMode::About {
+                            let prev = s.previous_stills_mode;
+                            s.set_mode(prev);
                         }
                     }
                     " " if s.view_mode == ViewMode::Films => {
@@ -2045,7 +2759,7 @@ pub fn start() -> Result<(), JsValue> {
                         s.sync_cinema_stage_dom();
                     }
                     "ArrowRight" | "ArrowDown" => {
-                        if s.expanded_card.is_some() {
+                        if s.is_any_expanded() {
                             s.step_inspect(1);
                         } else if s.view_mode == ViewMode::Films {
                             if !s.video_state.items.is_empty() {
@@ -2054,23 +2768,23 @@ pub fn start() -> Result<(), JsValue> {
                                 s.video_state.is_playing = true;
                                 s.sync_cinema_stage_dom();
                             }
-                        } else {
+                        } else if s.view_mode != ViewMode::About {
                             s.advance_cascade_or_enter_films(1.0);
                         }
                     }
                     "ArrowLeft" | "ArrowUp" => {
-                        if s.expanded_card.is_some() {
+                        if s.is_any_expanded() {
                             s.step_inspect(-1);
                         } else if s.view_mode == ViewMode::Films {
                             s.return_from_films();
-                        } else {
+                        } else if s.view_mode != ViewMode::About {
                             s.advance_cascade_or_enter_films(-1.0);
                         }
                     }
-                    "+" | "=" if s.expanded_card.is_some() => {
+                    "+" | "=" if s.is_any_expanded() => {
                         s.zoom_spring.target = (s.zoom_spring.target + 0.22).clamp(1.0, 2.40);
                     }
-                    "-" if s.expanded_card.is_some() => {
+                    "-" if s.is_any_expanded() => {
                         s.zoom_spring.target = (s.zoom_spring.target - 0.22).clamp(1.0, 2.40);
                     }
                     _ => {}
@@ -2089,6 +2803,21 @@ pub fn start() -> Result<(), JsValue> {
             let Some(target) = e.target().and_then(|t| t.dyn_into::<Element>().ok()) else {
                 return;
             };
+            // Close fullscreen quality menu when clicking anywhere outside it or its toggle button
+            if let Some(menu) = target
+                .owner_document()
+                .and_then(|d| d.get_element_by_id("fs-settings-menu"))
+            {
+                if menu.get_attribute("data-open").as_deref() == Some("true") {
+                    let inside_menu = target.closest("#fs-settings-menu, [data-action='toggle-fs-settings']")
+                        .ok()
+                        .flatten()
+                        .is_some();
+                    if !inside_menu {
+                        let _ = menu.set_attribute("data-open", "false");
+                    }
+                }
+            }
             let btn_opt = target
                 .closest("[data-action], [data-mode], [data-category], [data-fb-card], [data-film-index], [data-quality]")
                 .ok()
@@ -2100,7 +2829,16 @@ pub fn start() -> Result<(), JsValue> {
             if let Ok(mut s) = st.try_borrow_mut() {
                 if let Some(fb_idx_str) = btn.get_attribute("data-fb-card") {
                     if let Ok(idx) = fb_idx_str.parse::<usize>() {
-                        s.open_inspect(idx);
+                        let v_len = s.video_state.items.len();
+                        if v_len > 0 {
+                            s.video_state.active_index = idx % v_len;
+                        }
+                        s.video_state.is_playing = true;
+                        s.enter_films();
+                        drop(s);
+                        fetch_comments_for_active(st.clone());
+                        schedule_frame(st.clone());
+                        return;
                     }
                 } else if let Some(film_str) = btn.get_attribute("data-film-index") {
                     if let Ok(fidx) = film_str.parse::<usize>() {
@@ -2108,23 +2846,53 @@ pub fn start() -> Result<(), JsValue> {
                             s.video_state.active_index = fidx;
                             s.video_state.is_playing = true;
                             s.sync_cinema_stage_dom();
+                            drop(s);
+                            fetch_comments_for_active(st.clone());
+                            schedule_frame(st.clone());
+                            return;
                         }
                     }
                 } else if let Some(q_id) = btn.get_attribute("data-quality") {
                     s.video_state.quality = QualityPref::from_id(&q_id);
+                    if let Some(menu) = s.document.get_element_by_id("fs-settings-menu") {
+                        let _ = menu.set_attribute("data-open", "false");
+                    }
                     s.sync_cinema_stage_dom();
                 } else if let Some(mode) = btn.get_attribute("data-mode") {
                     match mode.as_str() {
                         "index" => s.set_mode(ViewMode::Index),
-                        "films" => s.enter_films(),
+                        "films" => {
+                            s.enter_films();
+                            if let Some(c) = s.document.get_element_by_id("cinema-stage") {
+                                c.set_scroll_top(0);
+                            }
+                            drop(s);
+                            fetch_comments_for_active(st.clone());
+                            schedule_frame(st.clone());
+                            return;
+                        }
+                        "about" => s.set_mode(ViewMode::About),
                         _ => s.set_mode(ViewMode::Overview),
                     }
                 } else if let Some(cat_id) = btn.get_attribute("data-category") {
                     s.rebuild_filter(Category::from_id(&cat_id));
                 } else if let Some(action) = btn.get_attribute("data-action") {
                     match action.as_str() {
-                        "enter-films" => s.enter_films(),
+                        "enter-films" => {
+                            s.enter_films();
+                            if let Some(c) = s.document.get_element_by_id("cinema-stage") {
+                                c.set_scroll_top(0);
+                            }
+                            drop(s);
+                            fetch_comments_for_active(st.clone());
+                            schedule_frame(st.clone());
+                            return;
+                        }
                         "back-to-stills" => s.return_from_films(),
+                        "back-from-about" => {
+                            let prev = s.previous_stills_mode;
+                            s.set_mode(prev);
+                        }
                         "video-play-toggle" => {
                             s.video_state.is_playing = !s.video_state.is_playing;
                             if let Some(v) = s
@@ -2146,13 +2914,23 @@ pub fn start() -> Result<(), JsValue> {
                             s.video_state.is_muted = !s.video_state.is_muted;
                             s.sync_cinema_stage_dom();
                         }
+                        "toggle-fs-settings" => {
+                            if let Some(menu) = s.document.get_element_by_id("fs-settings-menu") {
+                                let is_open = menu.get_attribute("data-open").as_deref() == Some("true");
+                                let _ = menu.set_attribute("data-open", if is_open { "false" } else { "true" });
+                                let _ = btn.set_attribute("aria-expanded", if is_open { "false" } else { "true" });
+                            }
+                        }
                         "video-fullscreen" => {
-                            if let Some(v) = s.document.get_element_by_id("cinema-video") {
-                                // Try standard requestFullscreen first, then Safari webkitEnterFullscreen
-                                if v.request_fullscreen().is_err() {
-                                    if let Ok(f) = js_sys::Reflect::get(&v, &JsValue::from_str("webkitEnterFullscreen")) {
-                                        if let Some(func) = f.dyn_ref::<js_sys::Function>() {
-                                            let _ = func.call0(&v);
+                            if s.document.fullscreen_element().is_some() {
+                                s.document.exit_fullscreen();
+                            } else if let Some(frame) = s.document.get_element_by_id("cinema-frame") {
+                                if frame.request_fullscreen().is_err() {
+                                    if let Some(v) = s.document.get_element_by_id("cinema-video") {
+                                        if let Ok(f) = js_sys::Reflect::get(&v, &JsValue::from_str("webkitEnterFullscreen")) {
+                                            if let Some(func) = f.dyn_ref::<js_sys::Function>() {
+                                                let _ = func.call0(&v);
+                                            }
                                         }
                                     }
                                 }
@@ -2172,13 +2950,37 @@ pub fn start() -> Result<(), JsValue> {
                         "zoom-out" => {
                             s.zoom_spring.target = (s.zoom_spring.target - 0.24).clamp(1.0, 2.40)
                         }
-                        "toggle-studio" => {
-                            s.info_panel_open = !s.info_panel_open;
+                        "toggle-auth" => {
+                            s.auth_open = !s.auth_open;
                             s.sync_hud_dom();
                         }
-                        "close-studio" => {
-                            s.info_panel_open = false;
+                        "close-auth" => {
+                            s.auth_open = false;
                             s.sync_hud_dom();
+                        }
+                        "submit-auth" => {
+                            drop(s);
+                            submit_auth_login(st.clone());
+                            return;
+                        }
+                        "logout-auth" => {
+                            drop(s);
+                            submit_auth_logout(st.clone());
+                            return;
+                        }
+                        "post-comment" => {
+                            drop(s);
+                            submit_comment(st.clone());
+                            return;
+                        }
+                        "prev-dev" => {
+                            let len = DEVELOPER_TEAM.len();
+                            let prev = (s.active_dev_idx + len - 1) % len;
+                            s.rotate_dev_orbit_to(prev);
+                        }
+                        "next-dev" => {
+                            let next = (s.active_dev_idx + 1) % DEVELOPER_TEAM.len();
+                            s.rotate_dev_orbit_to(next);
                         }
                         "scroll-reset" => {
                             s.close_inspect();

@@ -21,6 +21,7 @@
     <link data-trunk rel="rust" data-wasm-opt="0" />
     <link data-trunk rel="css" href="styles/gallery.css" />
     <link data-trunk rel="copy-dir" href="public/artworks" />
+    <link data-trunk rel="copy-dir" href="public/developers" />
     <link data-trunk rel="copy-dir" href="public/fonts" />
     <link data-trunk rel="copy-dir" href="public/videos" />
   </head>
@@ -29,31 +30,23 @@
 
     <!-- Full-Viewport @zerowing/liquid-glass Ray-Traced Optical Scene -->
     <liquid-glass id="app-glass" class="app-glass" backdrop="/artworks/plate-01.jpg">
-      <!-- Floating Ray-Traced Liquid Glass Capsule Header (shared cleanly across Stills & Cinema) -->
+      <!-- Floating Ray-Traced Liquid Glass Capsule Header -->
       <header id="main-header" class="grid-header" glass role="banner">
         <button type="button" class="grid-cell grid-cell--brand" data-action="scroll-reset">
           <span>GALERIE NORD</span>
           <sup>®</sup>
         </button>
 
-        <div class="grid-cell grid-cell--meta">
-          <span id="header-works-meta">OPTICS · 12 WORKS · 3 FILMS</span>
-        </div>
-
-        <button type="button" class="grid-cell grid-cell--nav" data-mode="films">
-          <span>FILMS</span>
+        <button type="button" class="grid-cell grid-cell--nav" data-mode="about">
+          <span>ABOUT</span>
         </button>
 
-        <button type="button" class="grid-cell grid-cell--nav" data-action="toggle-studio">
-          <span>EXHIBITION</span>
-        </button>
-
-        <a class="grid-cell grid-cell--nav grid-cell--contact" href="mailto:curatorial@galerienord.dk">
+        <a class="grid-cell grid-cell--nav grid-cell--contact" href="mailto:divydeepmishra@gmail.com">
           <span>CONTACT</span>
         </a>
 
-        <button type="button" class="grid-cell grid-cell--thumb" data-action="enter-films" aria-label="Open 4K Motion Archive">
-          <img src="/artworks/plate-10.jpg" alt="" width="48" height="36" />
+        <button type="button" class="grid-cell grid-cell--nav grid-cell--auth" data-action="toggle-auth" id="btn-auth-trigger">
+          <span id="auth-btn-label">SIGN IN</span>
         </button>
 
         <div class="scroll-progress-track" aria-hidden="true">
@@ -76,7 +69,7 @@
           <span id="spiral-plate-counter-text">01 / 12 · CADMIUM AMBER PRISM</span>
         </div>
 
-        <!-- Upward Scroll Cue Appearing Smoothly at Plate 12 -->
+        <!-- Upward Scroll Cue Appearing Smoothly at the End -->
         <button
           id="end-scroll-cue"
           type="button"
@@ -84,7 +77,7 @@
           data-visible="false"
           data-action="enter-films"
         >
-          <span>4K MOTION FILMS</span>
+          <span>WATCH VLOGS</span>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg>
         </button>
       </div>
@@ -107,25 +100,22 @@
             </div>
 
             <div class="cinema-meta-actions">
-              <span id="cinema-spec-badge" class="liquid-pill cinema-spec-badge">
-                <span id="cinema-spec-text">4K UHD · 16:9 LANDSCAPE</span>
-              </span>
-
               <div class="liquid-switch cinema-quality" role="group" aria-label="Stream resolution preference">
-                <button type="button" class="liquid-switch__btn is-active" data-quality="auto" aria-pressed="true">AUTO</button>
-                <button type="button" class="liquid-switch__btn" data-quality="4k" aria-pressed="false">4K</button>
+                <button type="button" class="liquid-switch__btn" data-quality="auto" aria-pressed="false">AUTO</button>
+                <button type="button" class="liquid-switch__btn is-active" data-quality="4k" aria-pressed="true">4K</button>
                 <button type="button" class="liquid-switch__btn" data-quality="hd" aria-pressed="false">HD</button>
+                <button type="button" class="liquid-switch__btn" data-quality="sd" aria-pressed="false">SD</button>
               </div>
 
               <button type="button" class="liquid-pill liquid-action liquid-action--text" data-action="back-to-stills">
-                <span>Plates</span>
+                <span>Back</span>
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="M19 12l-7 7-7-7"/></svg>
               </button>
             </div>
           </div>
 
-          <!-- Crystal Video Frame -->
-          <div class="cinema-frame">
+          <!-- Crystal Video Frame (hosts fullscreen custom Settings & quality overlay) -->
+          <div id="cinema-frame" class="cinema-frame">
             <video
               id="cinema-video"
               class="cinema-video"
@@ -140,6 +130,45 @@
             ></video>
 
             <div class="cinema-frame__bevel" aria-hidden="true"></div>
+
+            <!-- Fullscreen Overlay Controls + Settings Quality Menu -->
+            <div class="cinema-fs-controls" aria-label="Fullscreen player controls">
+              <div id="fs-settings-menu" class="cinema-fs-menu" data-open="false" role="menu" aria-label="Video quality">
+                <span class="mono-tag cinema-fs-menu__title">QUALITY</span>
+                <button type="button" class="cinema-fs-menu__item" data-quality="auto">AUTO</button>
+                <button type="button" class="cinema-fs-menu__item is-active" data-quality="4k">4K UHD</button>
+                <button type="button" class="cinema-fs-menu__item" data-quality="hd">1080P HD</button>
+                <button type="button" class="cinema-fs-menu__item" data-quality="sd">SD</button>
+              </div>
+              <div class="cinema-fs-bar">
+                <button id="fs-play-btn" type="button" class="cinema-fs-btn" data-action="video-play-toggle" data-playing="true" aria-label="Play or pause">
+                  <svg class="icon-pause" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+                  <svg class="icon-play" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6,4 20,12 6,20"/></svg>
+                </button>
+                <input
+                  id="fs-scrubber"
+                  class="cinema-scrubber cinema-fs-scrubber"
+                  type="range"
+                  min="0"
+                  max="100"
+                  step="0.1"
+                  value="0"
+                  aria-label="Seek fullscreen video timeline"
+                />
+                <span id="fs-time" class="mono-tag cinema-fs-time">00:00 / 00:06</span>
+                <button id="fs-mute-btn" type="button" class="cinema-fs-btn" data-action="video-mute-toggle" data-muted="true" aria-label="Mute or unmute">
+                  <svg class="icon-muted" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+                  <svg class="icon-unmuted" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+                </button>
+                <span id="fs-quality-label" class="mono-tag cinema-fs-label">4K</span>
+                <button type="button" class="cinema-fs-btn" data-action="toggle-fs-settings" aria-label="Video settings" aria-expanded="false">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                </button>
+                <button type="button" class="cinema-fs-btn" data-action="video-fullscreen" aria-label="Exit fullscreen">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/></svg>
+                </button>
+              </div>
+            </div>
           </div>
 
           <!-- Bottom Ray-Traced Player Capsule + Dynamic Server Film Selector -->
@@ -173,15 +202,89 @@
               </button>
             </div>
 
-            <div class="cinema-playlist-wrap">
-              <div id="cinema-playlist" class="cinema-playlist" role="list" aria-label="Server film archive"></div>
-              <p id="cinema-subtitle" class="cinema-subtitle"></p>
+            <!-- YouTube-style Comment Section naturally below the video -->
+            <div id="cinema-comments" class="cinema-comments" aria-label="Comments">
+              <div class="cinema-comments__head">
+                <span class="mono-tag" id="comments-heading">COMMENTS (0)</span>
+                <span class="mono-tag cinema-comments__user" id="comments-auth-status">Sign in to comment</span>
+              </div>
+
+              <div class="cinema-comments__composer">
+                <input
+                  id="comment-input"
+                  class="comment-input"
+                  type="text"
+                  maxlength="500"
+                  placeholder="Add a comment…"
+                  aria-label="Add a comment"
+                />
+                <button type="button" class="liquid-action liquid-action--text comment-send-btn" data-action="post-comment">
+                  Comment
+                </button>
+              </div>
+
+              <p id="comment-feedback" class="comment-feedback" role="status" aria-live="polite"></p>
+              <div id="comments-list" class="comments-list"></div>
+            </div>
+
+            <!-- Video Description Section below Comments -->
+            <div id="cinema-description-box" class="cinema-description-box" aria-label="About this video">
+              <span class="mono-tag">ABOUT THIS VIDEO</span>
+              <p id="cinema-subtitle" class="cinema-description-text"></p>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- Bottom-Left Liquid Switcher: OVERVIEW / INDEX / FILMS -->
+      <!-- Scrolled-Up / Gliding Chapter: Creator Story & 3D Glass Portraits -->
+      <section
+        id="about-stage"
+        class="about-stage"
+        data-active="false"
+        aria-hidden="true"
+        aria-label="About this space"
+      >
+        <div class="about-shell">
+          <article id="about-card" class="liquid-pill about-card">
+            <div class="about-card__head">
+              <span class="mono-tag">ABOUT · PRIVATE JOURNAL</span>
+              <button type="button" class="liquid-pill liquid-action liquid-action--text" data-action="back-from-about">
+                <span>Back</span>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="M19 12l-7 7-7-7"/></svg>
+              </button>
+            </div>
+
+            <h2 class="about-card__title">Not for Everyone, Only for Special Ones.</h2>
+
+            <p class="about-card__lead">
+              I’m <strong>Divyadeep Mishra</strong>, and I built this space as a quiet home for my own blogs, visual essays, and motion studies—away from the noise of YouTube and Instagram.
+            </p>
+
+            <p class="about-card__copy">
+              Mainstream feeds decide who sees your work, wrap every thought in ads, and turn personal expression into a numbers game. Here, there are no algorithms, no tracking pixels, and no borrowed stage—just full creative ownership shared intentionally with the people it was made for.
+            </p>
+
+            <div class="about-card__privacy">
+              <span class="mono-tag">PRIVACY &amp; ANONYMOUS CONVERSATION</span>
+              <p>
+                Reading and watching here is completely private and unmonitored. When commenting, visitors sign in for community safety while appearing publicly under an auto-assigned anonymous handle—so everyone else in the room only sees your words, never your name.
+              </p>
+            </div>
+
+            <div class="about-card__carousel-bar">
+              <button type="button" class="liquid-action about-nav-btn" data-action="prev-dev" aria-label="Previous portrait">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
+              </button>
+              <span id="about-active-dev" class="mono-tag about-active-dev">01 / 03 · DIVYADEEP MISHRA</span>
+              <button type="button" class="liquid-action about-nav-btn" data-action="next-dev" aria-label="Next portrait">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5l7 7-7 7"/></svg>
+              </button>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- Bottom-Left Liquid Switcher: OVERVIEW / INDEX / VIDEOS -->
       <div class="hud-bottom-left">
         <div id="main-mode-switch" class="liquid-switch" glass role="group" aria-label="Gallery layout view">
           <button type="button" class="liquid-switch__btn is-active" glass data-mode="overview" aria-pressed="true">
@@ -191,19 +294,10 @@
             INDEX
           </button>
           <button type="button" class="liquid-switch__btn" data-mode="films" aria-pressed="false">
-            FILMS
+            VIDEOS
           </button>
         </div>
       </div>
-
-      <!-- Bottom-Right Liquid Glass Filter Capsules (shown during Stills view) -->
-      <nav id="stills-filters" class="hud-bottom-right" data-hidden="false" aria-label="Filter gallery by medium">
-        <button type="button" class="liquid-pill liquid-chip is-active" glass data-category="all" aria-pressed="true"></button>
-        <button type="button" class="liquid-pill liquid-chip" glass data-category="optics" aria-pressed="false"></button>
-        <button type="button" class="liquid-pill liquid-chip" glass data-category="stone" aria-pressed="false"></button>
-        <button type="button" class="liquid-pill liquid-chip" glass data-category="metal" aria-pressed="false"></button>
-        <button type="button" class="liquid-pill liquid-chip" glass data-category="textile" aria-pressed="false"></button>
-      </nav>
 
       <!-- Fullscreen Liquid Glass Stills Inspect Bar -->
       <aside id="inspect-overlay" class="inspect-overlay" data-open="false" aria-hidden="true" aria-label="Plate details">
@@ -222,12 +316,6 @@
             <button type="button" class="liquid-pill liquid-action" data-action="next-inspect" aria-label="Next plate">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5l7 7-7 7"/></svg>
             </button>
-            <button type="button" class="liquid-pill liquid-action" data-action="zoom-out" aria-label="Zoom out">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/></svg>
-            </button>
-            <button type="button" class="liquid-pill liquid-action" data-action="zoom-in" aria-label="Zoom in">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-            </button>
             <button type="button" class="liquid-pill liquid-action liquid-action--text" data-action="close-inspect">
               Close
             </button>
@@ -235,33 +323,43 @@
         </div>
       </aside>
 
-      <!-- Exhibition Notes Liquid Glass Sheet -->
-      <section id="exhibition-sheet" class="studio-sheet" data-open="false" aria-hidden="true" aria-label="Exhibition information">
-        <div id="studio-panel" class="liquid-pill studio-sheet__panel">
+      <!-- Authentication Liquid Glass Sheet (Email / Phone Sign-In with Auto-Assigned Anonymous Handle) -->
+      <section id="auth-sheet" class="studio-sheet" data-open="false" aria-hidden="true" aria-label="Sign in">
+        <div id="auth-panel" class="liquid-pill studio-sheet__panel auth-panel">
           <div class="studio-sheet__head">
-            <span class="mono-tag">CURATORIAL NOTE · RUST FULL-STACK OPTICAL EXHIBITION</span>
-            <button type="button" class="liquid-pill liquid-action liquid-action--text" data-action="close-studio">
-              Done
+            <span class="mono-tag">SIGN IN · ANONYMOUS PUBLIC HANDLE</span>
+            <button type="button" class="liquid-pill liquid-action liquid-action--text" data-action="close-auth">
+              Close
             </button>
           </div>
-          <h2 class="studio-sheet__title">Solis &amp; Shadow — Optical Liquid Glass &amp; 4K Motion Archive</h2>
+          <h2 class="studio-sheet__title">Join the Conversation</h2>
           <p class="studio-sheet__copy">
-            Powered by a pure Rust HTTP/1.1 Range media server, WebGL2 optical shaders, and @zerowing/liquid-glass ray-tracing. Scroll through the diagonal still cascade past Plate 12 to glide upward into the adaptive 4K/HD Screening Pavilion—serving 16:9 widescreen films on desktop and 9:16 vertical cinema on mobile &amp; Safari.
+            Sign in with your email or phone number for community safety. Once signed in, you receive an auto-assigned anonymous handle so other viewers only see your alias—never your personal details.
           </p>
-          <div class="studio-sheet__facts">
-            <div>
-              <span class="mono-tag">GALLERY</span>
-              <p>Bredgade 42, Copenhagen</p>
-            </div>
-            <div>
-              <span class="mono-tag">ADAPTIVE MEDIA</span>
-              <p>Auto-Fetched 4K / HD · 206 Range</p>
-            </div>
-            <div>
-              <span class="mono-tag">SAFARI &amp; MOBILE</span>
-              <p>H.264 Faststart · <a href="mailto:curatorial@galerienord.dk">curatorial@galerienord.dk</a></p>
-            </div>
+
+          <div id="auth-signed-out-view" class="auth-form">
+            <input
+              id="auth-identifier-input"
+              class="comment-input auth-input"
+              type="text"
+              autocomplete="email tel"
+              placeholder="Email or phone number"
+              aria-label="Email or phone number"
+            />
+            <button type="button" class="liquid-action liquid-action--text auth-submit-btn" data-action="submit-auth">
+              Continue
+            </button>
           </div>
+
+          <div id="auth-signed-in-view" class="auth-signed-in" hidden>
+            <p class="mono-tag">SIGNED IN AS</p>
+            <p id="auth-current-handle" class="auth-handle">Quiet-Wave-100</p>
+            <button type="button" class="liquid-action liquid-action--text" data-action="logout-auth">
+              Sign Out
+            </button>
+          </div>
+
+          <p id="auth-feedback" class="comment-feedback" role="status" aria-live="polite"></p>
         </div>
       </section>
     </liquid-glass>

@@ -19,6 +19,7 @@ pub enum QualityPref {
     Auto,
     FourK,
     Hd,
+    Sd,
 }
 
 impl QualityPref {
@@ -27,6 +28,7 @@ impl QualityPref {
             QualityPref::Auto => "auto",
             QualityPref::FourK => "4k",
             QualityPref::Hd => "hd",
+            QualityPref::Sd => "sd",
         }
     }
 
@@ -34,6 +36,7 @@ impl QualityPref {
         match s {
             "4k" => QualityPref::FourK,
             "hd" => QualityPref::Hd,
+            "sd" => QualityPref::Sd,
             _ => QualityPref::Auto,
         }
     }
@@ -46,7 +49,7 @@ pub struct VideoEntry {
     pub title: String,
     pub subtitle: String,
     pub duration: String,
-    pub room: String,
+    pub published_at: String,
     pub poster_landscape: String,
     pub poster_portrait: String,
     pub landscape_4k: String,
@@ -70,7 +73,7 @@ impl VideoCatalogState {
         Self {
             items: default_fallback_items(),
             active_index: 0,
-            quality: QualityPref::Auto,
+            quality: QualityPref::FourK,
             is_playing: true,
             is_muted: true,
             loaded_url: String::new(),
@@ -114,7 +117,7 @@ impl VideoCatalogState {
 
         let use_4k = match self.quality {
             QualityPref::FourK => true,
-            QualityPref::Hd => false,
+            QualityPref::Hd | QualityPref::Sd => false,
             QualityPref::Auto => {
                 if network_congested {
                     false
@@ -126,14 +129,19 @@ impl VideoCatalogState {
             }
         };
 
+        let is_sd = self.quality == QualityPref::Sd;
         let (url, poster, res_label) = if is_portrait {
             if use_4k {
                 (&item.portrait_4k, &item.poster_portrait, "4K · 9:16 PORTRAIT")
+            } else if is_sd {
+                (&item.portrait_hd, &item.poster_portrait, "SD · 9:16 PORTRAIT")
             } else {
                 (&item.portrait_hd, &item.poster_portrait, "1080P HD · 9:16 PORTRAIT")
             }
         } else if use_4k {
             (&item.landscape_4k, &item.poster_landscape, "4K UHD · 16:9 LANDSCAPE")
+        } else if is_sd {
+            (&item.landscape_hd, &item.poster_landscape, "SD · 16:9 LANDSCAPE")
         } else {
             (&item.landscape_hd, &item.poster_landscape, "1080P HD · 16:9 LANDSCAPE")
         };
@@ -181,8 +189,17 @@ impl VideoCatalogState {
         if let Some(badge) = document.get_element_by_id("cinema-spec-text") {
             badge.set_text_content(Some(res_label));
         }
+        if let Some(fs_lbl) = document.get_element_by_id("fs-quality-label") {
+            fs_lbl.set_text_content(Some(&self.quality.id().to_uppercase()));
+        }
         if let Some(num) = document.get_element_by_id("cinema-num") {
-            num.set_text_content(Some(&format!("FILM {} / {:02} · {} · {}", item.number, self.items.len(), item.duration, item.room)));
+            num.set_text_content(Some(&format!(
+                "VIDEO {} / {:02} · {} · {}",
+                item.number,
+                self.items.len(),
+                item.duration,
+                item.published_at
+            )));
         }
         if let Some(title) = document.get_element_by_id("cinema-title") {
             title.set_text_content(Some(&item.title));
@@ -267,29 +284,30 @@ impl VideoCatalogState {
             }
         }
 
-        if let Some(play_btn) = document.get_element_by_id("btn-video-play") {
-            let _ = play_btn.set_attribute(
-                "data-playing",
-                if self.is_playing { "true" } else { "false" },
-            );
-            let _ = play_btn.set_attribute(
-                "aria-label",
-                if self.is_playing { "Pause film" } else { "Play film" },
-            );
+        for id in ["btn-video-play", "fs-play-btn"] {
+            if let Some(play_btn) = document.get_element_by_id(id) {
+                let _ = play_btn.set_attribute(
+                    "data-playing",
+                    if self.is_playing { "true" } else { "false" },
+                );
+                let _ = play_btn.set_attribute(
+                    "aria-label",
+                    if self.is_playing { "Pause film" } else { "Play film" },
+                );
+            }
         }
 
-        if let Some(mute_btn) = document
-            .get_element_by_id("btn-video-mute")
-            .and_then(|e| e.dyn_into::<HtmlElement>().ok())
-        {
-            let _ = mute_btn.set_attribute(
-                "data-muted",
-                if self.is_muted { "true" } else { "false" },
-            );
-            let _ = mute_btn.set_attribute(
-                "aria-label",
-                if self.is_muted { "Unmute audio" } else { "Mute audio" },
-            );
+        for id in ["btn-video-mute", "fs-mute-btn"] {
+            if let Some(mute_btn) = document.get_element_by_id(id) {
+                let _ = mute_btn.set_attribute(
+                    "data-muted",
+                    if self.is_muted { "true" } else { "false" },
+                );
+                let _ = mute_btn.set_attribute(
+                    "aria-label",
+                    if self.is_muted { "Unmute audio" } else { "Mute audio" },
+                );
+            }
         }
     }
 }
@@ -331,7 +349,7 @@ fn default_fallback_items() -> Vec<VideoEntry> {
             title: "Solis Prism & Amber Light".into(),
             subtitle: "Optical refraction study across cast cadmium crystal".into(),
             duration: "00:06".into(),
-            room: "Solar Atrium".into(),
+            published_at: "22 DEC 2026 · 18:00".into(),
             poster_landscape: "/videos/solis-prism-study-poster-landscape.jpg".into(),
             poster_portrait: "/videos/solis-prism-study-poster-portrait.jpg".into(),
             landscape_4k: "/videos/solis-prism-study-landscape-4k.mp4".into(),
@@ -345,7 +363,7 @@ fn default_fallback_items() -> Vec<VideoEntry> {
             title: "Crystalline Flora — Slow Immersion".into(),
             subtitle: "Borosilicate glass geometry in suspended obsidian fluid".into(),
             duration: "00:06".into(),
-            room: "Optical Pavilion".into(),
+            published_at: "22 DEC 2026 · 18:00".into(),
             poster_landscape: "/videos/crystalline-flora-motion-poster-landscape.jpg".into(),
             poster_portrait: "/videos/crystalline-flora-motion-poster-portrait.jpg".into(),
             landscape_4k: "/videos/crystalline-flora-motion-landscape-4k.mp4".into(),
@@ -359,7 +377,7 @@ fn default_fallback_items() -> Vec<VideoEntry> {
             title: "Dichroic Emerald Caustics".into(),
             subtitle: "Intersecting optical glass planes & daylight spectrum sweep".into(),
             duration: "00:06".into(),
-            room: "Refraction Vault".into(),
+            published_at: "22 DEC 2026 · 18:00".into(),
             poster_landscape: "/videos/dichroic-emerald-drift-poster-landscape.jpg".into(),
             poster_portrait: "/videos/dichroic-emerald-drift-poster-portrait.jpg".into(),
             landscape_4k: "/videos/dichroic-emerald-drift-landscape-4k.mp4".into(),
@@ -398,7 +416,7 @@ fn parse_videos_json(text: &str) -> Vec<VideoEntry> {
                 title: extract_str(obj, "title").unwrap_or_else(|| "Gallery Motion Study".into()),
                 subtitle: extract_str(obj, "subtitle").unwrap_or_default(),
                 duration: extract_str(obj, "duration").unwrap_or_else(|| "00:08".into()),
-                room: extract_str(obj, "room").unwrap_or_else(|| "Screening Pavilion".into()),
+                published_at: extract_str(obj, "publishedAt").unwrap_or_else(|| "22 DEC 2026".into()),
                 poster_landscape: extract_str(obj, "posterLandscape").unwrap_or_else(|| "/artworks/plate-09.jpg".into()),
                 poster_portrait: extract_str(obj, "posterPortrait").unwrap_or_else(|| "/artworks/plate-01.jpg".into()),
                 landscape_4k: l_4k,

@@ -7,11 +7,12 @@ use web_sys::{CanvasRenderingContext2d, Document, Element, HtmlCanvasElement};
 pub fn sync_active_glass_panes(
     document: &Document,
     is_films_mode: bool,
-    filters_hidden: bool,
+    is_about_mode: bool,
+    header_visible: bool,
     end_cue_visible: bool,
     hover_visible: bool,
     inspect_open: bool,
-    studio_open: bool,
+    auth_open: bool,
 ) {
     let set_glass = |el: Option<Element>, on: bool| {
         if let Some(el) = el {
@@ -24,9 +25,9 @@ pub fn sync_active_glass_panes(
         }
     };
 
-    // Always keep Header Capsule ray-traced; hide Bottom-Left Switcher cleanly during Inspect / Studio sheet
-    set_glass(document.get_element_by_id("main-header"), true);
-    let dock_visible = !(inspect_open || studio_open);
+    // Keep Header Capsule ray-traced only while visible; hide Bottom-Left Switcher cleanly during Inspect / Auth / About
+    set_glass(document.get_element_by_id("main-header"), header_visible);
+    let dock_visible = !(inspect_open || auth_open || is_about_mode);
     set_glass(document.get_element_by_id("main-mode-switch"), dock_visible);
 
     // Elevate the active tab inside each segmented switch as a second overlapping glass lens
@@ -39,28 +40,34 @@ pub fn sync_active_glass_panes(
                     .flatten()
                     .is_some();
                 let active = el.class_list().contains("is-active");
-                let visible = if in_quality { is_films_mode } else { dock_visible };
+                let visible = if in_quality {
+                    is_films_mode && !auth_open
+                } else {
+                    dock_visible
+                };
                 set_glass(Some(el), visible && active);
-            }
-        }
-    }
-
-    // Filter chips (only while Stills cascade is active and inspect/filters not hidden)
-    if let Ok(chips) = document.query_selector_all("#stills-filters .liquid-chip") {
-        for i in 0..chips.length() {
-            if let Some(el) = chips.item(i).and_then(|n| n.dyn_into::<Element>().ok()) {
-                set_glass(Some(el), !filters_hidden && !is_films_mode);
             }
         }
     }
 
     set_glass(
         document.get_element_by_id("end-scroll-cue"),
-        end_cue_visible && !is_films_mode,
+        end_cue_visible && !is_films_mode && !is_about_mode,
     );
     set_glass(
         document.get_element_by_id("hover-telemetry"),
         hover_visible && !is_films_mode,
+    );
+
+    // About Stage glass card & back button
+    let about_card_visible = is_about_mode && !inspect_open && !auth_open;
+    set_glass(document.get_element_by_id("about-card"), about_card_visible);
+    set_glass(
+        document
+            .query_selector("#about-stage [data-action='back-from-about']")
+            .ok()
+            .flatten(),
+        about_card_visible,
     );
 
     // Inspect Sheet & action buttons
@@ -73,54 +80,51 @@ pub fn sync_active_glass_panes(
         }
     }
 
-    // Studio Curatorial Modal
-    set_glass(document.get_element_by_id("studio-panel"), studio_open);
+    // Auth Modal (crisp frosted surface, no transparent glass wash)
+    set_glass(document.get_element_by_id("auth-panel"), false);
     set_glass(
         document
-            .query_selector("#exhibition-sheet [data-action='close-studio']")
+            .query_selector("#auth-sheet [data-action='close-auth']")
             .ok()
             .flatten(),
-        studio_open,
+        false,
     );
 
     // Cinema Stage controls & pills (strictly enabled only while Cinema view is active/visible)
-    set_glass(document.get_element_by_id("cinema-spec-badge"), is_films_mode);
+    let cinema_chrome = is_films_mode && !auth_open;
     set_glass(
-        document
-            .query_selector(".cinema-quality")
-            .ok()
-            .flatten(),
-        is_films_mode,
+        document.query_selector(".cinema-quality").ok().flatten(),
+        cinema_chrome,
     );
     set_glass(
         document
             .query_selector("[data-action='back-to-stills']")
             .ok()
             .flatten(),
-        is_films_mode,
+        cinema_chrome,
     );
     set_glass(
         document
             .query_selector(".cinema-scrubber-bar")
             .ok()
             .flatten(),
-        is_films_mode,
+        cinema_chrome,
     );
-    set_glass(document.get_element_by_id("btn-video-play"), is_films_mode);
-    set_glass(document.get_element_by_id("btn-video-mute"), is_films_mode);
+    set_glass(document.get_element_by_id("btn-video-play"), cinema_chrome);
+    set_glass(document.get_element_by_id("btn-video-mute"), cinema_chrome);
     set_glass(
         document
             .query_selector("[data-action='video-fullscreen']")
             .ok()
             .flatten(),
-        is_films_mode,
+        cinema_chrome,
     );
 
     if let Ok(pills) = document.query_selector_all("#cinema-playlist .film-pill") {
         for i in 0..pills.length() {
             if let Some(el) = pills.item(i).and_then(|n| n.dyn_into::<Element>().ok()) {
                 // Keep cap strictly <= 4 film pills on screen inside the 16-pane WebGL budget
-                set_glass(Some(el), is_films_mode && i < 4);
+                set_glass(Some(el), cinema_chrome && i < 4);
             }
         }
     }

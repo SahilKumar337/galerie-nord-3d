@@ -8,7 +8,7 @@ use web_sys::{
     WebGlVertexArrayObject,
 };
 
-use crate::catalog::EXHIBITION_WORKS;
+use crate::catalog::{DEVELOPER_TEAM, EXHIBITION_WORKS};
 use crate::math::{Mat4, Vec3};
 use crate::shaders::{
     BG_FRAG, CARD_FRAG, CARD_VERT, FLOOR_SHADOW_FRAG, FULLSCREEN_VERT, SCREEN_FRAG, SHADOW_FRAG,
@@ -67,8 +67,14 @@ struct CardUniforms {
     tint: Option<WebGlUniformLocation>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlateKind {
+    Exhibition(usize),
+    Developer(usize),
+}
+
 pub struct PlateDrawParams {
-    pub index: usize,
+    pub kind: PlateKind,
     pub model: Mat4,
     pub shadow_model: Mat4,
     pub floor_shadow_model: Mat4,
@@ -115,6 +121,8 @@ pub struct LiquidGlassRenderer {
 
     plate_textures: Vec<WebGlTexture>,
     plate_palettes: Rc<RefCell<Vec<([f32; 3], [f32; 3])>>>,
+    dev_textures: Vec<WebGlTexture>,
+    dev_palettes: Rc<RefCell<Vec<([f32; 3], [f32; 3])>>>,
     pub dirty_images: Rc<Cell<bool>>,
     _image_closures: Vec<Closure<dyn FnMut()>>,
 }
@@ -199,53 +207,40 @@ impl LiquidGlassRenderer {
                 .map(|w| (w.tint_rgb, w.secondary_tint_rgb))
                 .collect::<Vec<_>>(),
         ));
+        let mut dev_textures = Vec::with_capacity(DEVELOPER_TEAM.len());
+        let dev_palettes = Rc::new(RefCell::new(
+            DEVELOPER_TEAM
+                .iter()
+                .map(|d| (d.tint_rgb, d.secondary_tint_rgb))
+                .collect::<Vec<_>>(),
+        ));
         let dirty_images = Rc::new(Cell::new(true));
-        let mut image_closures = Vec::with_capacity(EXHIBITION_WORKS.len());
+        let mut image_closures =
+            Vec::with_capacity(EXHIBITION_WORKS.len() + DEVELOPER_TEAM.len());
 
         for (plate_idx, work) in EXHIBITION_WORKS.iter().enumerate() {
-            let tex = create_placeholder_texture(&gl, work.tint_rgb)?;
-            plate_textures.push(tex.clone());
+            let (tex, cb) = spawn_plate_image_loader(
+                &gl,
+                work.tint_rgb,
+                work.image_url,
+                plate_idx,
+                &plate_palettes,
+                &dirty_images,
+            )?;
+            plate_textures.push(tex);
+            image_closures.push(cb);
+        }
 
-            let img = HtmlImageElement::new().map_err(|_| "HtmlImageElement failed")?;
-            img.set_cross_origin(Some("anonymous"));
-            let gl_clone = gl.clone();
-            let img_clone = img.clone();
-            let tex_clone = tex;
-            let dirty_clone = dirty_images.clone();
-            let palettes_clone = plate_palettes.clone();
-
-            let cb = Closure::wrap(Box::new(move || {
-                gl_clone.bind_texture(GL::TEXTURE_2D, Some(&tex_clone));
-                gl_clone.tex_parameteri(
-                    GL::TEXTURE_2D,
-                    GL::TEXTURE_MIN_FILTER,
-                    GL::LINEAR_MIPMAP_LINEAR as i32,
-                );
-                gl_clone.tex_parameteri(GL::TEXTURE_2D, GL::TEXTURE_MAG_FILTER, GL::LINEAR as i32);
-                gl_clone.tex_parameteri(GL::TEXTURE_2D, GL::TEXTURE_WRAP_S, GL::CLAMP_TO_EDGE as i32);
-                gl_clone.tex_parameteri(GL::TEXTURE_2D, GL::TEXTURE_WRAP_T, GL::CLAMP_TO_EDGE as i32);
-                let _ = gl_clone.tex_image_2d_with_u32_and_u32_and_html_image_element(
-                    GL::TEXTURE_2D,
-                    0,
-                    GL::RGBA as i32,
-                    GL::RGBA,
-                    GL::UNSIGNED_BYTE,
-                    &img_clone,
-                );
-                gl_clone.generate_mipmap(GL::TEXTURE_2D);
-
-                if let Some(pair) = extract_image_palette(&img_clone) {
-                    if let Ok(mut list) = palettes_clone.try_borrow_mut() {
-                        if let Some(slot) = list.get_mut(plate_idx) {
-                            *slot = pair;
-                        }
-                    }
-                }
-                dirty_clone.set(true);
-            }) as Box<dyn FnMut()>);
-
-            img.set_onload(Some(cb.as_ref().unchecked_ref()));
-            img.set_src(work.image_url);
+        for (dev_idx, dev) in DEVELOPER_TEAM.iter().enumerate() {
+            let (tex, cb) = spawn_plate_image_loader(
+                &gl,
+                dev.tint_rgb,
+                dev.image_url,
+                dev_idx,
+                &dev_palettes,
+                &dirty_images,
+            )?;
+            dev_textures.push(tex);
             image_closures.push(cb);
         }
 
@@ -281,9 +276,21 @@ impl LiquidGlassRenderer {
             fbo_supported,
             plate_textures,
             plate_palettes,
+            dev_textures,
+            dev_palettes,
             dirty_images,
             _image_closures: image_closures,
         })
+    }
+
+    pub fn dev_palette(&self, index: usize) -> ([f32; 3], [f32; 3]) {
+        if let Ok(list) = self.dev_palettes.try_borrow() {
+            if let Some(&pair) = list.get(index) {
+                return pair;
+            }
+        }
+        let d = &DEVELOPER_TEAM[index];
+        (d.tint_rgb, d.secondary_tint_rgb)
     }
 
     pub fn plate_palette(&self, index: usize) -> ([f32; 3], [f32; 3]) {
@@ -396,7 +403,16 @@ impl LiquidGlassRenderer {
             if plate.opacity <= 0.005 || plate.floor_shadow_opacity <= 0.004 {
                 continue;
             }
-            let work = &EXHIBITION_WORKS[plate.index];
+            let (_, tint_rgb) = match plate.kind {
+                PlateKind::Exhibition(idx) => {
+                    let w = &EXHIBITION_WORKS[idx];
+                    (w.aspect, w.tint_rgb)
+                }
+                PlateKind::Developer(idx) => {
+                    let d = &DEVELOPER_TEAM[idx];
+                    (d.aspect, d.tint_rgb)
+                }
+            };
             let floor_mvp = view_proj.mul(plate.floor_shadow_model);
             gl.uniform_matrix4fv_with_f32_array(
                 self.floor_shadow_u.mvp.as_ref(),
@@ -415,9 +431,9 @@ impl LiquidGlassRenderer {
             gl.uniform1f(self.floor_shadow_u.hover.as_ref(), plate.hover);
             gl.uniform3f(
                 self.floor_shadow_u.tint.as_ref(),
-                work.tint_rgb[0],
-                work.tint_rgb[1],
-                work.tint_rgb[2],
+                tint_rgb[0],
+                tint_rgb[1],
+                tint_rgb[2],
             );
             gl.draw_arrays(GL::TRIANGLE_STRIP, 0, 4);
         }
@@ -437,7 +453,16 @@ impl LiquidGlassRenderer {
         let mut bound_ribbon = false;
 
         for (vis_idx, plate) in visible_plates.into_iter().enumerate() {
-            let work = &EXHIBITION_WORKS[plate.index];
+            let (art_tex, art_aspect, tint_rgb) = match plate.kind {
+                PlateKind::Exhibition(idx) => {
+                    let w = &EXHIBITION_WORKS[idx];
+                    (&self.plate_textures[idx], w.aspect, w.tint_rgb)
+                }
+                PlateKind::Developer(idx) => {
+                    let d = &DEVELOPER_TEAM[idx];
+                    (&self.dev_textures[idx], d.aspect, d.tint_rgb)
+                }
+            };
             let use_ribbon = plate.curve.abs() > 0.002;
             if use_ribbon != bound_ribbon {
                 bound_ribbon = use_ribbon;
@@ -467,9 +492,9 @@ impl LiquidGlassRenderer {
                 gl.uniform1f(self.shadow_u.card_aspect.as_ref(), plate.card_aspect);
                 gl.uniform3f(
                     self.shadow_u.tint.as_ref(),
-                    work.tint_rgb[0],
-                    work.tint_rgb[1],
-                    work.tint_rgb[2],
+                    tint_rgb[0],
+                    tint_rgb[1],
+                    tint_rgb[2],
                 );
                 if use_ribbon {
                     gl.draw_arrays(GL::TRIANGLES, 0, self.ribbon_vertex_count);
@@ -495,7 +520,7 @@ impl LiquidGlassRenderer {
             gl.uniform1f(self.card_u.curve.as_ref(), plate.curve);
 
             gl.active_texture(GL::TEXTURE0);
-            gl.bind_texture(GL::TEXTURE_2D, Some(&self.plate_textures[plate.index]));
+            gl.bind_texture(GL::TEXTURE_2D, Some(art_tex));
             gl.uniform1i(self.card_u.art_tex.as_ref(), 0);
 
             if self.fbo_supported {
@@ -507,7 +532,7 @@ impl LiquidGlassRenderer {
                 gl.uniform1f(self.card_u.use_bg.as_ref(), 0.0);
             }
 
-            gl.uniform1f(self.card_u.art_aspect.as_ref(), work.aspect);
+            gl.uniform1f(self.card_u.art_aspect.as_ref(), art_aspect);
             gl.uniform1f(self.card_u.card_aspect.as_ref(), plate.card_aspect);
             gl.uniform1f(self.card_u.opacity.as_ref(), plate.opacity);
             gl.uniform1f(self.card_u.hover.as_ref(), plate.hover);
@@ -517,9 +542,9 @@ impl LiquidGlassRenderer {
             gl.uniform2f(self.card_u.pointer.as_ref(), pointer_ndc[0], pointer_ndc[1]);
             gl.uniform3f(
                 self.card_u.tint.as_ref(),
-                work.tint_rgb[0],
-                work.tint_rgb[1],
-                work.tint_rgb[2],
+                tint_rgb[0],
+                tint_rgb[1],
+                tint_rgb[2],
             );
 
             if use_ribbon {
@@ -894,4 +919,57 @@ fn extract_image_palette(img: &HtmlImageElement) -> Option<([f32; 3], [f32; 3])>
     };
 
     Some((key, sec))
+}
+
+fn spawn_plate_image_loader(
+    gl: &GL,
+    fallback_tint: [f32; 3],
+    image_url: &str,
+    slot_idx: usize,
+    palettes: &Rc<RefCell<Vec<([f32; 3], [f32; 3])>>>,
+    dirty_images: &Rc<Cell<bool>>,
+) -> Result<(WebGlTexture, Closure<dyn FnMut()>), String> {
+    let tex = create_placeholder_texture(gl, fallback_tint)?;
+    let img = HtmlImageElement::new().map_err(|_| "HtmlImageElement failed")?;
+    img.set_cross_origin(Some("anonymous"));
+
+    let gl_clone = gl.clone();
+    let img_clone = img.clone();
+    let tex_clone = tex.clone();
+    let dirty_clone = dirty_images.clone();
+    let palettes_clone = palettes.clone();
+
+    let cb = Closure::wrap(Box::new(move || {
+        gl_clone.bind_texture(GL::TEXTURE_2D, Some(&tex_clone));
+        gl_clone.tex_parameteri(
+            GL::TEXTURE_2D,
+            GL::TEXTURE_MIN_FILTER,
+            GL::LINEAR_MIPMAP_LINEAR as i32,
+        );
+        gl_clone.tex_parameteri(GL::TEXTURE_2D, GL::TEXTURE_MAG_FILTER, GL::LINEAR as i32);
+        gl_clone.tex_parameteri(GL::TEXTURE_2D, GL::TEXTURE_WRAP_S, GL::CLAMP_TO_EDGE as i32);
+        gl_clone.tex_parameteri(GL::TEXTURE_2D, GL::TEXTURE_WRAP_T, GL::CLAMP_TO_EDGE as i32);
+        let _ = gl_clone.tex_image_2d_with_u32_and_u32_and_html_image_element(
+            GL::TEXTURE_2D,
+            0,
+            GL::RGBA as i32,
+            GL::RGBA,
+            GL::UNSIGNED_BYTE,
+            &img_clone,
+        );
+        gl_clone.generate_mipmap(GL::TEXTURE_2D);
+
+        if let Some(pair) = extract_image_palette(&img_clone) {
+            if let Ok(mut list) = palettes_clone.try_borrow_mut() {
+                if let Some(slot) = list.get_mut(slot_idx) {
+                    *slot = pair;
+                }
+            }
+        }
+        dirty_clone.set(true);
+    }) as Box<dyn FnMut()>);
+
+    img.set_onload(Some(cb.as_ref().unchecked_ref()));
+    img.set_src(image_url);
+    Ok((tex, cb))
 }

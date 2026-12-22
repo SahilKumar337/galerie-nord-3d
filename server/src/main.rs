@@ -3,7 +3,219 @@ use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Component, Path, PathBuf};
+use std::sync::{Arc, Mutex};
 use std::thread;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+#[derive(Default, Clone)]
+struct CommentRecord {
+    id: u64,
+    slug: String,
+    handle: String,
+    identifier: String, // stored server-side for safety/moderation; never returned publicly
+    text: String,
+    created_at: u64,
+}
+
+#[derive(Default, Clone)]
+struct SessionRecord {
+    token: String,
+    handle: String,
+    identifier: String,
+}
+
+#[derive(Default)]
+struct AppStore {
+    next_comment_id: u64,
+    next_seq: u64,
+    sessions: HashMap<String, SessionRecord>,
+    comments: Vec<CommentRecord>,
+}
+
+const HANDLE_ADJ: &[&str] = &[
+    "Quiet", "Soft", "Silver", "Amber", "Clear", "Calm", "Glass", "Bright", "Still", "Warm",
+];
+const HANDLE_NOUN: &[&str] = &[
+    "Wave", "Lens", "Light", "Frame", "Echo", "Cloud", "Leaf", "Drift", "Spark", "Horizon",
+];
+
+fn now_epoch_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+fn generate_handle(seed: u64) -> String {
+    let adj = HANDLE_ADJ[(seed as usize) % HANDLE_ADJ.len()];
+    let noun = HANDLE_NOUN[((seed / 7) as usize) % HANDLE_NOUN.len()];
+    let num = 100 + ((seed * 73 + 19) % 900);
+    format!("{}-{}-{}", adj, noun, num)
+}
+
+fn generate_token(seed: u64) -> String {
+    let t = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    format!("gn_{:x}_{:x}", t, seed.wrapping_mul(0x9e3779b97f4a7c15))
+}
+
+fn query_param(raw_target: &str, name: &str) -> Option<String> {
+    let (_, query) = raw_target.split_once('?')?;
+    for pair in query.split('&') {
+        if let Some((k, v)) = pair.split_once('=') {
+            if k == name {
+                return Some(url_decode(v));
+            }
+        }
+    }
+    None
+}
+
+fn url_decode(s: &str) -> String {
+    let bytes = s.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let (Ok(s_hex), Ok(b)) = (
+                std::str::from_utf8(&bytes[i + 1..i + 3]),
+                u8::from_str_radix(std::str::from_utf8(&bytes[i + 1..i + 3]).unwrap_or(""), 16),
+            ) {
+                let _ = s_hex;
+                out.push(b);
+                i += 3;
+                continue;
+            }
+        } else if bytes[i] == b'+' {
+            out.push(b' ');
+            i += 1;
+            continue;
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).to_string()
+}
+
+fn store_path() -> PathBuf {
+    PathBuf::from("data/store.tsv")
+}
+
+fn escape_tsv(s: &str) -> String {
+    s.replace('\\', "\\\\")
+        .replace('\t', "\\t")
+        .replace('\n', "\\n")
+        .replace('\r', "\\r")
+}
+
+fn unescape_tsv(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut chars = s.chars();
+    while let Some(ch) = chars.next() {
+        if ch == '\\' {
+            match chars.next() {
+                Some('t') => out.push('\t'),
+                Some('n') => out.push('\n'),
+                Some('r') => out.push('\r'),
+                Some('\\') => out.push('\\'),
+                Some(other) => {
+                    out.push('\\');
+                    out.push(other);
+                }
+                None => out.push('\\'),
+            }
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
+
+fn load_store() -> AppStore {
+    let mut store = AppStore {
+        next_comment_id: 1,
+        next_seq: 1,
+        ..Default::default()
+    };
+    let Ok(text) = fs::read_to_string(store_path()) else {
+        return store;
+    };
+    for line in text.lines() {
+        let cols: Vec<&str> = line.split('\t').collect();
+        match cols.first().copied() {
+            Some("S") if cols.len() >= 4 => {
+                let token = unescape_tsv(cols[1]);
+                let handle = unescape_tsv(cols[2]);
+                let identifier = unescape_tsv(cols[3]);
+                store.sessions.insert(
+                    token.clone(),
+                    SessionRecord {
+                        token,
+                        handle,
+                        identifier,
+                    },
+                );
+                store.next_seq += 1;
+            }
+            Some("C") if cols.len() >= 7 => {
+                let id = cols[1].parse::<u64>().unwrap_or(store.next_comment_id);
+                if id >= store.next_comment_id {
+                    store.next_comment_id = id + 1;
+                }
+                store.comments.push(CommentRecord {
+                    id,
+                    slug: unescape_tsv(cols[2]),
+                    handle: unescape_tsv(cols[3]),
+                    identifier: unescape_tsv(cols[4]),
+                    text: unescape_tsv(cols[5]),
+                    created_at: cols[6].parse::<u64>().unwrap_or(0),
+                });
+            }
+            _ => {}
+        }
+    }
+    store
+}
+
+fn save_store(store: &AppStore) {
+    let p = store_path();
+    if let Some(parent) = p.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    let mut buf = String::new();
+    for s in store.sessions.values() {
+        buf.push_str(&format!(
+            "S\t{}\t{}\t{}\n",
+            escape_tsv(&s.token),
+            escape_tsv(&s.handle),
+            escape_tsv(&s.identifier)
+        ));
+    }
+    for c in &store.comments {
+        buf.push_str(&format!(
+            "C\t{}\t{}\t{}\t{}\t{}\t{}\n",
+            c.id,
+            escape_tsv(&c.slug),
+            escape_tsv(&c.handle),
+            escape_tsv(&c.identifier),
+            escape_tsv(&c.text),
+            c.created_at
+        ));
+    }
+    let _ = fs::write(p, buf);
+}
+
+fn write_json(stream: &mut TcpStream, status: &str, body: &str) {
+    let headers = format!(
+        "HTTP/1.1 {}\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {}\r\nCache-Control: no-store\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Headers: Content-Type, Authorization\r\nAccess-Control-Allow-Methods: GET, POST, HEAD, OPTIONS\r\nConnection: close\r\n\r\n",
+        status,
+        body.len()
+    );
+    let _ = stream.write_all(headers.as_bytes());
+    let _ = stream.write_all(body.as_bytes());
+}
 
 #[derive(Default, Clone)]
 struct DiscoveredFilm {
@@ -13,6 +225,7 @@ struct DiscoveredFilm {
     subtitle: String,
     duration: String,
     room: String,
+    published_at: String,
     tint: String,
     poster_landscape: Option<String>,
     poster_portrait: Option<String>,
@@ -76,6 +289,7 @@ fn parse_manifest_metadata(path: &Path) -> HashMap<String, DiscoveredFilm> {
                 subtitle: extract_json_str(obj_str, "subtitle").unwrap_or_default(),
                 duration: extract_json_str(obj_str, "duration").unwrap_or_else(|| "00:08".into()),
                 room: extract_json_str(obj_str, "room").unwrap_or_else(|| "Screening Pavilion".into()),
+                published_at: extract_json_str(obj_str, "publishedAt").unwrap_or_default(),
                 tint: extract_json_str(obj_str, "tint").unwrap_or_else(|| "#9ED6FA".into()),
                 poster_landscape: extract_json_str(obj_str, "posterLandscape"),
                 poster_portrait: extract_json_str(obj_str, "posterPortrait"),
@@ -190,6 +404,14 @@ fn build_videos_api_json() -> String {
                 entry_film.landscape_hd = Some(url);
             }
 
+            if entry_film.published_at.is_empty() {
+                if let Ok(meta) = p.metadata() {
+                    if let Ok(mod_time) = meta.modified() {
+                        entry_film.published_at = format_system_time(mod_time);
+                    }
+                }
+            }
+
             if entry_film.fallback_any.is_none() {
                 entry_film.fallback_any = Some(format!("/videos/{}", fname));
             }
@@ -228,15 +450,21 @@ fn build_videos_api_json() -> String {
         let p_4k = film.portrait_4k.unwrap_or_else(|| p_hd.clone());
         let post_l = film.poster_landscape.unwrap_or_else(|| "/artworks/plate-09.jpg".into());
         let post_p = film.poster_portrait.unwrap_or_else(|| post_l.clone());
+        let pub_at = if film.published_at.is_empty() {
+            "22 DEC 2026".to_string()
+        } else {
+            film.published_at
+        };
 
         json.push_str(&format!(
-            "{{\"slug\":\"{}\",\"number\":\"{}\",\"title\":\"{}\",\"subtitle\":\"{}\",\"duration\":\"{}\",\"room\":\"{}\",\"tint\":\"{}\",\"posterLandscape\":\"{}\",\"posterPortrait\":\"{}\",\"landscape4k\":\"{}\",\"landscapeHd\":\"{}\",\"portrait4k\":\"{}\",\"portraitHd\":\"{}\"}}",
+            "{{\"slug\":\"{}\",\"number\":\"{}\",\"title\":\"{}\",\"subtitle\":\"{}\",\"duration\":\"{}\",\"room\":\"{}\",\"publishedAt\":\"{}\",\"tint\":\"{}\",\"posterLandscape\":\"{}\",\"posterPortrait\":\"{}\",\"landscape4k\":\"{}\",\"landscapeHd\":\"{}\",\"portrait4k\":\"{}\",\"portraitHd\":\"{}\"}}",
             json_escape(&film.slug),
             json_escape(&film.number),
             json_escape(&film.title),
             json_escape(&film.subtitle),
             json_escape(&film.duration),
             json_escape(&film.room),
+            json_escape(&pub_at),
             json_escape(&film.tint),
             json_escape(&post_l),
             json_escape(&post_p),
@@ -248,6 +476,34 @@ fn build_videos_api_json() -> String {
     }
     json.push_str("]}");
     json
+}
+
+fn format_system_time(st: SystemTime) -> String {
+    let secs = st
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    let days = secs.div_euclid(86_400);
+    let tod = secs.rem_euclid(86_400);
+    let hour = tod / 3600;
+    let min = (tod % 3600) / 60;
+
+    // Howard Hinnant civil-from-days algorithm
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = mp + if mp < 10 { 3 } else { -9 };
+    let year = y + if m <= 2 { 1 } else { 0 };
+    const MONTHS: [&str; 12] = [
+        "JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC",
+    ];
+    let mon = MONTHS[((m - 1).clamp(0, 11)) as usize];
+    format!("{:02} {} {} · {:02}:{:02}", d, mon, year, hour, min)
 }
 
 fn strip_variant_suffix(stem: &str) -> String {
@@ -346,7 +602,7 @@ fn parse_byte_range(header_val: &str, total: u64) -> Option<(u64, u64)> {
     }
 }
 
-fn handle_client(mut stream: TcpStream) {
+fn handle_client(mut stream: TcpStream, store: Arc<Mutex<AppStore>>) {
     let mut reader = BufReader::new(match stream.try_clone() {
         Ok(s) => s,
         Err(_) => return,
@@ -361,6 +617,8 @@ fn handle_client(mut stream: TcpStream) {
     let raw_target = parts.next().unwrap_or("/");
 
     let mut range_header: Option<String> = None;
+    let mut auth_header: Option<String> = None;
+    let mut content_len: usize = 0;
     loop {
         let mut line = String::new();
         match reader.read_line(&mut line) {
@@ -373,13 +631,31 @@ fn handle_client(mut stream: TcpStream) {
                 if let Some((k, v)) = trimmed.split_once(':') {
                     if k.eq_ignore_ascii_case("range") {
                         range_header = Some(v.trim().to_string());
+                    } else if k.eq_ignore_ascii_case("authorization") {
+                        auth_header = Some(v.trim().to_string());
+                    } else if k.eq_ignore_ascii_case("content-length") {
+                        content_len = v.trim().parse::<usize>().unwrap_or(0).min(16_384);
                     }
                 }
             }
         }
     }
 
-    if method != "GET" && method != "HEAD" {
+    if method == "OPTIONS" {
+        let _ = write!(
+            stream,
+            "HTTP/1.1 204 No Content\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Headers: Content-Type, Authorization\r\nAccess-Control-Allow-Methods: GET, POST, HEAD, OPTIONS\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        );
+        return;
+    }
+
+    let mut body_buf = vec![0u8; content_len];
+    if content_len > 0 {
+        let _ = reader.read_exact(&mut body_buf);
+    }
+    let body_str = String::from_utf8_lossy(&body_buf).to_string();
+
+    if method != "GET" && method != "HEAD" && method != "POST" {
         let _ = write!(
             stream,
             "HTTP/1.1 405 Method Not Allowed\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
@@ -388,6 +664,173 @@ fn handle_client(mut stream: TcpStream) {
     }
 
     let path_only = raw_target.split('?').next().unwrap_or("/");
+    let bearer_token = auth_header
+        .as_deref()
+        .and_then(|h| h.strip_prefix("Bearer ").or_else(|| h.strip_prefix("bearer ")))
+        .map(|s| s.trim().to_string());
+
+    if path_only == "/api/auth/login" && method == "POST" {
+        let identifier = extract_json_str(&body_str, "identifier")
+            .unwrap_or_default()
+            .trim()
+            .to_string();
+        if identifier.len() < 3 {
+            write_json(
+                &mut stream,
+                "400 Bad Request",
+                "{\"error\":\"Please enter a valid email address or phone number.\"}",
+            );
+            return;
+        }
+        let Ok(mut st) = store.lock() else {
+            write_json(&mut stream, "500 Internal Server Error", "{\"error\":\"Store lock error\"}");
+            return;
+        };
+        st.next_seq += 1;
+        let seed = st.next_seq.wrapping_add(now_epoch_secs());
+        let handle = generate_handle(seed);
+        let token = generate_token(seed);
+        st.sessions.insert(
+            token.clone(),
+            SessionRecord {
+                token: token.clone(),
+                handle: handle.clone(),
+                identifier,
+            },
+        );
+        save_store(&st);
+        let resp = format!(
+            "{{\"token\":\"{}\",\"handle\":\"{}\"}}",
+            json_escape(&token),
+            json_escape(&handle)
+        );
+        write_json(&mut stream, "200 OK", &resp);
+        return;
+    }
+
+    if path_only == "/api/auth/logout" && method == "POST" {
+        if let Some(tok) = bearer_token {
+            if let Ok(mut st) = store.lock() {
+                st.sessions.remove(&tok);
+                save_store(&st);
+            }
+        }
+        write_json(&mut stream, "200 OK", "{\"ok\":true}");
+        return;
+    }
+
+    if path_only == "/api/auth/me" && method == "GET" {
+        let Some(tok) = bearer_token else {
+            write_json(&mut stream, "401 Unauthorized", "{\"authenticated\":false}");
+            return;
+        };
+        let Ok(st) = store.lock() else {
+            write_json(&mut stream, "500 Internal Server Error", "{\"error\":\"Store lock error\"}");
+            return;
+        };
+        if let Some(sess) = st.sessions.get(&tok) {
+            let resp = format!(
+                "{{\"authenticated\":true,\"handle\":\"{}\"}}",
+                json_escape(&sess.handle)
+            );
+            write_json(&mut stream, "200 OK", &resp);
+        } else {
+            write_json(&mut stream, "401 Unauthorized", "{\"authenticated\":false}");
+        }
+        return;
+    }
+
+    if path_only == "/api/comments" && method == "GET" {
+        let slug_filter = query_param(raw_target, "slug").unwrap_or_default();
+        let Ok(st) = store.lock() else {
+            write_json(&mut stream, "500 Internal Server Error", "{\"error\":\"Store lock error\"}");
+            return;
+        };
+        let mut json = String::from("{\"comments\":[");
+        let mut first = true;
+        for c in st.comments.iter().rev() {
+            if !slug_filter.is_empty() && c.slug != slug_filter {
+                continue;
+            }
+            if !first {
+                json.push(',');
+            }
+            first = false;
+            json.push_str(&format!(
+                "{{\"id\":{},\"slug\":\"{}\",\"handle\":\"{}\",\"text\":\"{}\",\"createdAt\":{}}}",
+                c.id,
+                json_escape(&c.slug),
+                json_escape(&c.handle),
+                json_escape(&c.text),
+                c.created_at
+            ));
+        }
+        json.push_str("]}");
+        write_json(&mut stream, "200 OK", &json);
+        return;
+    }
+
+    if path_only == "/api/comments" && method == "POST" {
+        let Some(tok) = bearer_token else {
+            write_json(
+                &mut stream,
+                "401 Unauthorized",
+                "{\"error\":\"Please sign in to post a comment.\"}",
+            );
+            return;
+        };
+        let slug = extract_json_str(&body_str, "slug")
+            .unwrap_or_default()
+            .trim()
+            .to_string();
+        let text = extract_json_str(&body_str, "text")
+            .unwrap_or_default()
+            .trim()
+            .to_string();
+        if slug.is_empty() || text.is_empty() {
+            write_json(
+                &mut stream,
+                "400 Bad Request",
+                "{\"error\":\"Comment text cannot be empty.\"}",
+            );
+            return;
+        }
+        let clipped: String = text.chars().take(500).collect();
+        let Ok(mut st) = store.lock() else {
+            write_json(&mut stream, "500 Internal Server Error", "{\"error\":\"Store lock error\"}");
+            return;
+        };
+        let Some(sess) = st.sessions.get(&tok).cloned() else {
+            write_json(
+                &mut stream,
+                "401 Unauthorized",
+                "{\"error\":\"Session expired. Please sign in again.\"}",
+            );
+            return;
+        };
+        let id = st.next_comment_id;
+        st.next_comment_id += 1;
+        let created_at = now_epoch_secs();
+        st.comments.push(CommentRecord {
+            id,
+            slug: slug.clone(),
+            handle: sess.handle.clone(),
+            identifier: sess.identifier,
+            text: clipped.clone(),
+            created_at,
+        });
+        save_store(&st);
+        let resp = format!(
+            "{{\"comment\":{{\"id\":{},\"slug\":\"{}\",\"handle\":\"{}\",\"text\":\"{}\",\"createdAt\":{}}}}}",
+            id,
+            json_escape(&slug),
+            json_escape(&sess.handle),
+            json_escape(&clipped),
+            created_at
+        );
+        write_json(&mut stream, "201 Created", &resp);
+        return;
+    }
 
     if path_only == "/api/videos" {
         let body = build_videos_api_json();
@@ -504,9 +947,11 @@ fn handle_client(mut stream: TcpStream) {
 fn main() {
     let addr = std::env::var("BIND_ADDR").unwrap_or_else(|_| "0.0.0.0:4173".to_string());
     let listener = TcpListener::bind(&addr).expect("Failed to bind galerie-server listener");
-    println!("galerie-server (Rust RFC 9110 Range + Auto-Discovery API) listening on http://{}", addr);
+    let store = Arc::new(Mutex::new(load_store()));
+    println!("galerie-server (Rust RFC 9110 Range + Auto-Discovery + Auth/Comments API) listening on http://{}", addr);
 
     for stream in listener.incoming().flatten() {
-        thread::spawn(move || handle_client(stream));
+        let store_clone = Arc::clone(&store);
+        thread::spawn(move || handle_client(stream, store_clone));
     }
 }

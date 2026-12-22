@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1000" viewBox="0 0 800 1000">
+  <defs>
+    <linearGradient id="bg1" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f6e7d4"/>
+      <stop offset="55%" stop-color="#d9b68c"/>
+      <stop offset="100%" stop-color="#2a2420"/>
+    </linearGradient>
+    <radialGradient id="glow1" cx="0.35" cy="0.3" r="0.65">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.65"/>
+      <stop offset="100%" stop-color="#d99430" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="800" height="1000" fill="url(#bg1)"/>
+  <rect width="800" height="1000" fill="url(#glow1)"/>
+  <circle cx="400" cy="370" r="118" fill="#181a20" fill-opacity="0.22" stroke="#ffffff" stroke-opacity="0.55" stroke-width="2"/>
+  <path d="M210 810 C210 620 590 620 590 810 Z" fill="#181a20" fill-opacity="0.22" stroke="#ffffff" stroke-opacity="0.45" stroke-width="2"/>
+  <text x="400" y="905" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="28" font-weight="600" letter-spacing="4" fill="#0e1014" fill-opacity="0.82">DIVYADEEP MISHRA</text>
+  <text x="400" y="942" text-anchor="middle" font-family="monospace" font-size="16" letter-spacing="3" fill="#252b36" fill-opacity="0.72">01 · PLACEHOLDER PORTRAIT</text>
+</svg>

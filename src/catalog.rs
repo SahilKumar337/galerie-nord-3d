@@ -247,3 +247,48 @@ pub fn count_in_category(cat: Category) -> usize {
     }
     EXHIBITION_WORKS.iter().filter(|w| w.category == cat).count()
 }
+
+#[derive(Clone, Copy)]
+pub struct DeveloperProfile {
+    pub number: &'static str,
+    pub name: &'static str,
+    pub role: &'static str,
+    pub note: &'static str,
+    pub image_url: &'static str,
+    pub aspect: f32,
+    pub tint_rgb: [f32; 3],
+    pub secondary_tint_rgb: [f32; 3],
+}
+
+pub const DEVELOPER_TEAM: &[DeveloperProfile] = &[
+    DeveloperProfile {
+        number: "01",
+        name: "Divyadeep Mishra",
+        role: "Creator & Vision",
+        note: "Built as a quiet, private sanctuary for personal blogs and visual essays—made for our special ones, free from algorithms, ads, and social noise.",
+        image_url: "/developers/dev-01.jpg",
+        aspect: 0.8,
+        tint_rgb: [0.94, 0.58, 0.22],
+        secondary_tint_rgb: [0.28, 0.50, 0.86],
+    },
+    DeveloperProfile {
+        number: "02",
+        name: "Sahil Kumar",
+        role: "3D Spatial & Optical Architecture",
+        note: "Crafted the spatial refraction stage, tactile glass physics, and sculptural exhibition flow.",
+        image_url: "/developers/dev-02.svg",
+        aspect: 0.8,
+        tint_rgb: [0.26, 0.62, 0.94],
+        secondary_tint_rgb: [0.58, 0.44, 0.92],
+    },
+    DeveloperProfile {
+        number: "03",
+        name: "Aniket Gupta",
+        role: "Systems & Experience",
+        note: "Engineered seamless delivery, responsiveness, and dependable performance across every screen.",
+        image_url: "/developers/dev-03.svg",
+        aspect: 0.8,
+        tint_rgb: [0.20, 0.78, 0.56],
+        secondary_tint_rgb: [0.92, 0.70, 0.34],
+    },
+];
