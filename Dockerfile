@@ -4,7 +4,7 @@ WORKDIR /app
 # Install Node.js & Trunk to build the WASM frontend + @zerowing/liquid-glass
 RUN apt-get update && apt-get install -y curl nodejs npm && rm -rf /var/lib/apt/lists/* \
     && rustup target add wasm32-unknown-unknown \
-    && cargo install trunk
+    && cargo install trunk --version 0.21.14 --locked
 
 COPY package.json package-lock.json* ./
 RUN npm install
