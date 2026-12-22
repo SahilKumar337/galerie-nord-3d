@@ -76,7 +76,7 @@ impl VideoCatalogState {
             active_index: 0,
             quality: QualityPref::Hd,
             is_playing: true,
-            is_muted: true,
+            is_muted: false,
             volume: 0.8,
             loaded_url: String::new(),
             active_badge: String::new(),
