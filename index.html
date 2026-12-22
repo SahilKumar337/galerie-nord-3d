@@ -16,8 +16,8 @@
       h1 { font-size: clamp(1.75rem, 2.6vw, 2.25rem); }
       h2 { font-size: clamp(1.65rem, 2.5vw, 2.15rem); }
     </style>
-    <link data-trunk rel="copy-file" href="node_modules/@zerowing/liquid-glass/dist/liquid-glass.js" />
-    <script type="module" src="/liquid-glass.js"></script>
+    <link data-trunk rel="copy-file" href="vendor/liquid-glass.js" />
+    <script type="module" src="/liquid-glass.js?v=20261223a"></script>
     <link data-trunk rel="rust" data-wasm-opt="0" />
     <link data-trunk rel="css" href="styles/gallery.css" />
     <link data-trunk rel="copy-file" href="public/dashboard.html" />
@@ -258,6 +258,9 @@
               <span class="mono-tag">ABOUT THIS VIDEO</span>
               <p id="cinema-subtitle" class="cinema-description-text"></p>
             </div>
+
+            <!-- In-flow Bottom Anchor for OVERVIEW | INDEX | VIDEOS in Videos Mode -->
+            <div id="cinema-dock-anchor" class="cinema-dock-anchor" aria-label="View switcher"></div>
           </div>
         </div>
       </section>
@@ -280,21 +283,23 @@
               </button>
             </div>
 
-            <h2 class="about-card__title">Not for Everyone, Only for Special Ones.</h2>
+            <div class="about-card__body">
+              <h2 class="about-card__title">Not for Everyone, Only for Special Ones.</h2>
 
-            <p class="about-card__lead">
-              I’m <strong>Divyadeep Mishra</strong>, and I built this space as a quiet home for my own blogs, visual essays, and motion studies—away from the noise of YouTube and Instagram.
-            </p>
-
-            <p class="about-card__copy">
-              Mainstream feeds decide who sees your work, wrap every thought in ads, and turn personal expression into a numbers game. Here, there are no algorithms, no tracking pixels, and no borrowed stage—just full creative ownership shared intentionally with the people it was made for.
-            </p>
-
-            <div class="about-card__privacy">
-              <span class="mono-tag">PRIVACY &amp; ANONYMOUS CONVERSATION</span>
-              <p>
-                Reading and watching here is completely private and unmonitored. When commenting, visitors sign in for community safety while appearing publicly under an auto-assigned anonymous handle—so everyone else in the room only sees your words, never your name.
+              <p class="about-card__lead">
+                I’m <strong>Divyadeep Mishra</strong>, and I built this space as a quiet home for my own blogs, visual essays, and motion studies—away from the noise of YouTube and Instagram.
               </p>
+
+              <p class="about-card__copy">
+                Mainstream feeds decide who sees your work, wrap every thought in ads, and turn personal expression into a numbers game. Here, there are no algorithms, no tracking pixels, and no borrowed stage—just full creative ownership shared intentionally with the people it was made for.
+              </p>
+
+              <div class="about-card__privacy">
+                <span class="mono-tag">PRIVACY &amp; ANONYMOUS CONVERSATION</span>
+                <p>
+                  Reading and watching here is completely private and unmonitored. When commenting, visitors sign in for community safety while appearing publicly under an auto-assigned anonymous handle—so everyone else in the room only sees your words, never your name.
+                </p>
+              </div>
             </div>
 
             <div class="about-card__carousel-bar">

@@ -1366,12 +1366,18 @@ fn handle_client(mut stream: TcpStream, store: Arc<Mutex<AppStore>>) {
     let total_len = meta.len();
     let mime = mime_type_for(&resolved);
 
+    let rel_str = rel.to_string_lossy();
     let cache_ctrl = if mime.starts_with("video/") {
         "public, max-age=3600"
-    } else if rel.to_string_lossy().ends_with("index.html") || rel.to_string_lossy().ends_with(".json") {
-        "no-cache"
+    } else if rel_str.ends_with(".html")
+        || rel_str.ends_with(".js")
+        || rel_str.ends_with(".css")
+        || rel_str.ends_with(".wasm")
+        || rel_str.ends_with(".json")
+    {
+        "no-store, no-cache, must-revalidate"
     } else {
-        "public, max-age=31536000"
+        "no-cache, must-revalidate"
     };
 
     if let Some(rng_str) = range_header {

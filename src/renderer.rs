@@ -311,10 +311,14 @@ impl LiquidGlassRenderer {
         }
         self.fbo_w = w;
         self.fbo_h = h;
-        // Downsample live optical refraction snapshot buffer to 50% size (~4x less GPU bandwidth & VRAM)
-        // while keeping foreground artwork plates rendered at full native DPR sharpness!
-        self.snap_w = (w / 2).max(1);
-        self.snap_h = (h / 2).max(1);
+        // Full 1:1 optical refraction buffer up to 4K across all devices
+        if w > 3840 || h > 2400 {
+            self.snap_w = ((w * 3) / 4).max(1);
+            self.snap_h = ((h * 3) / 4).max(1);
+        } else {
+            self.snap_w = w.max(1);
+            self.snap_h = h.max(1);
+        }
 
         if self.fbo_supported {
             resize_color_texture(&self.gl, &self.tex_accum, w, h);
@@ -503,8 +507,9 @@ impl LiquidGlassRenderer {
                 }
             }
 
-            // Re-blit FBO only for front-most 3 overlapping cascade plates so mobile GPUs sustain smooth 60fps
-            if need_per_card_blit && vis_idx + 3 >= total_vis && vis_idx > 0 {
+            // Re-blit FBO across front overlapping cascade plates so stacked glass plates refract crisply
+            let blit_depth = if w >= 1200 { 6 } else { 5 };
+            if need_per_card_blit && vis_idx + blit_depth >= total_vis && vis_idx > 0 {
                 gl.bind_framebuffer(GL::READ_FRAMEBUFFER, Some(&self.fbo_accum));
                 gl.bind_framebuffer(GL::DRAW_FRAMEBUFFER, Some(&self.fbo_snapshot));
                 gl.blit_framebuffer(0, 0, w, h, 0, 0, sw, sh, GL::COLOR_BUFFER_BIT, GL::LINEAR);
@@ -949,6 +954,17 @@ fn spawn_plate_image_loader(
         gl_clone.tex_parameteri(GL::TEXTURE_2D, GL::TEXTURE_MAG_FILTER, GL::LINEAR as i32);
         gl_clone.tex_parameteri(GL::TEXTURE_2D, GL::TEXTURE_WRAP_S, GL::CLAMP_TO_EDGE as i32);
         gl_clone.tex_parameteri(GL::TEXTURE_2D, GL::TEXTURE_WRAP_T, GL::CLAMP_TO_EDGE as i32);
+        if let Ok(Some(ext)) = gl_clone.get_extension("EXT_texture_filter_anisotropic") {
+            let max_aniso = gl_clone
+                .get_parameter(0x84FF) // MAX_TEXTURE_MAX_ANISOTROPY_EXT
+                .ok()
+                .and_then(|v| v.as_f64())
+                .unwrap_or(1.0)
+                .clamp(1.0, 16.0);
+            if max_aniso > 1.0 && !ext.is_null() {
+                gl_clone.tex_parameterf(GL::TEXTURE_2D, 0x84FE, max_aniso as f32);
+            }
+        }
         let _ = gl_clone.tex_image_2d_with_u32_and_u32_and_html_image_element(
             GL::TEXTURE_2D,
             0,

@@ -139,6 +139,8 @@ void main() {
   float sky_soft = exp(-distance(v_uv, skylight) * 1.65);
   col += (light_a * 0.020 + vec3(0.008)) * sky_soft * (1.0 - u_expand * 0.35);
 
+  // Subtle 8-bit dither prevents gradient banding on silky backgrounds
+  col += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
   fragColor = vec4(clamp(col, vec3(0.0), vec3(1.0)), 1.0);
 }
 "#;
@@ -307,16 +309,17 @@ void main() {
   if (u_opacity <= 0.005) discard;
 
   vec2 p = (v_uv - 0.5) * vec2(u_card_aspect, 1.0);
-  vec2 half_ext = vec2(u_card_aspect * 0.5, 0.5);
+  // Inset the rounded SDF inside the raster quad so all 4 tilted borders receive full sub-pixel AA
+  vec2 half_ext = vec2(u_card_aspect * 0.5, 0.5) - vec2(0.014);
   float corner_r = mix(0.036, 0.022, u_expand);
 
   float d = sd_round_box(p, half_ext, corner_r);
-  float edge_aa = fwidth(d) * 1.15 + 0.0012;
+  float edge_aa = max(length(vec2(dFdx(d), dFdy(d))) * 1.05, 0.0005);
   float mask = 1.0 - smoothstep(-edge_aa, edge_aa, d);
   if (mask <= 0.002) discard;
 
   float inset = max(0.0, -d);
-  float bezel_w = mix(0.046, 0.026, u_expand);
+  float bezel_w = mix(0.038, 0.022, u_expand);
   float rim_t = 1.0 - clamp(inset / bezel_w, 0.0, 1.0);
   float lens_slope = smoothstep(0.0, 1.0, rim_t);
   vec2 grad = sd_grad(p, half_ext, corner_r);
@@ -332,13 +335,13 @@ void main() {
   art_uv.y = 1.0 - art_uv.y;
   art_uv = (art_uv - 0.5) / max(u_art_zoom, 1.0) + 0.5;
 
-  vec2 internal_refract = grad * (lens_slope * lens_slope * 0.014);
-  vec2 art_uv_refr = clamp(art_uv - vec2(internal_refract.x, -internal_refract.y), vec2(0.002), vec2(0.998));
+  vec2 internal_refract = grad * (lens_slope * lens_slope * 0.012);
+  vec2 art_uv_refr = clamp(art_uv - vec2(internal_refract.x, -internal_refract.y), vec2(0.001), vec2(0.999));
 
-  float disp = (lens_slope * 0.0036) * (1.0 + u_hover * 0.14) * (1.0 - u_expand * 0.65);
-  float ar = texture(u_art_tex, clamp(art_uv_refr + vec2(grad.x, -grad.y) * disp, 0.002, 0.998)).r;
-  float ag = texture(u_art_tex, art_uv_refr).g;
-  float ab = texture(u_art_tex, clamp(art_uv_refr - vec2(grad.x, -grad.y) * disp, 0.002, 0.998)).b;
+  float disp = (lens_slope * 0.0030) * (1.0 + u_hover * 0.14) * (1.0 - u_expand * 0.65);
+  float ar = texture(u_art_tex, clamp(art_uv_refr + vec2(grad.x, -grad.y) * disp, 0.001, 0.999), -0.65).r;
+  float ag = texture(u_art_tex, art_uv_refr, -0.65).g;
+  float ab = texture(u_art_tex, clamp(art_uv_refr - vec2(grad.x, -grad.y) * disp, 0.001, 0.999), -0.65).b;
   vec3 art_col = vec3(ar, ag, ab);
 
   vec3 bg_col = vec3(0.955, 0.960, 0.972);
@@ -351,16 +354,16 @@ void main() {
     bg_col = vec3(br, bg, bb);
   }
 
-  // Crystal-clear optical glass plate transmission (zero milky/frosted white veil)
-  float base_clarity = mix(0.76, 0.92, u_index_mix);
-  float glass_clarity = mix(base_clarity, 0.90, u_hover);
-  glass_clarity = mix(glass_clarity, 0.99, u_expand);
+  // Full lossless interior image fidelity with crystal optical edge refraction only on the glass bezel
+  float base_clarity = mix(0.95, 0.99, u_index_mix);
+  float glass_clarity = mix(base_clarity, 0.99, u_hover);
+  glass_clarity = mix(glass_clarity, 1.0, u_expand);
 
-  vec3 transmitted = mix(bg_col, bg_col * (art_col * 1.04), 0.56);
+  vec3 transmitted = mix(bg_col, bg_col * (art_col * 1.04), 0.62);
   vec3 surface_col = mix(transmitted, art_col, glass_clarity);
 
   float rim_mix = pow(rim_t, 2.4) * (1.0 - u_expand * 0.65);
-  surface_col = mix(surface_col, bg_col * 1.02, rim_mix * 0.64);
+  surface_col = mix(surface_col, bg_col * 1.02, rim_mix * 0.38);
 
   // Subtle top skylight shading: softly lit crown & delicately grounded bottom edge
   float top_sky = mix(0.955, 1.02, smoothstep(0.0, 0.72, v_uv.y));
@@ -376,7 +379,8 @@ void main() {
   float rim_sheen = pow(1.0 - clamp(dot(glass_n, view_dir), 0.0, 1.0), 2.6);
 
   float bevel_catch = pow(clamp(dot(grad, normalize(light_dir.xy)), 0.0, 1.0), 2.0);
-  float edge_stroke = 1.0 - smoothstep(0.001, 0.009, inset);
+  float rim_px = max(edge_aa * 1.35, 0.0028);
+  float edge_stroke = 1.0 - smoothstep(rim_px * 0.45, rim_px * 2.2 + 0.0055, inset);
 
   vec3 glass_specular = vec3(1.0, 0.996, 0.992) * (
     spec * (0.28 + u_hover * 0.10)

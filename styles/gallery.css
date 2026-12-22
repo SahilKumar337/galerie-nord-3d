@@ -62,7 +62,7 @@ body {
   margin: 0;
   padding: 0;
   width: 100%;
-  height: 100dvh;
+  height: 100%;
   overflow: hidden;
   background: var(--bg-porcelain);
   color: var(--ink-carbon);
@@ -89,7 +89,7 @@ liquid-glass.app-glass {
   position: fixed;
   inset: 0;
   width: 100%;
-  height: 100dvh;
+  height: 100%;
   min-height: 0;
   color: var(--ink-carbon);
   background: var(--bg-porcelain);
@@ -163,15 +163,15 @@ liquid-glass [glass] {
 
 .liquid-pill,
 .liquid-switch {
-  --glass-tint: rgba(255, 255, 255, 0.20);
+  --glass-tint: rgba(255, 255, 255, 0.04);
   --glass-frost: 0;
-  --glass-depth: 1.30;
-  --glass-dome: 1.32;
-  --glass-ior: 1.48;
-  --glass-chroma: 0.015;
+  --glass-depth: 1.42;
+  --glass-dome: 1.38;
+  --glass-ior: 1.50;
+  --glass-chroma: 0.016;
   --glass-pull: 8;
   --glass-press: 1.045;
-  --glass-shadow: 0.55;
+  --glass-shadow: 0.58;
 }
 
 /* Non-WebGL graceful fallback styling (consistent crystal theme, zero haze blur) */
@@ -203,22 +203,21 @@ liquid-glass:not([data-renderer='webgl']) [glass] {
   border-radius: 999px;
   padding: 4px;
   gap: 4px;
-  transition: transform 0.28s var(--ease-fluid), opacity 0.22s var(--ease-fluid);
-  will-change: transform, opacity;
-  --glass-tint: rgba(255, 255, 255, 0.20);
+  transition: transform 0.22s var(--ease-fluid);
+  will-change: transform;
+  --glass-tint: rgba(255, 255, 255, 0.03);
   --glass-frost: 0;
-  --glass-depth: 1.35;
-  --glass-dome: 1.25;
-  --glass-ior: 1.48;
-  --glass-chroma: 0.015;
-  --glass-pull: 7;
+  --glass-depth: 1.45;
+  --glass-dome: 1.40;
+  --glass-ior: 1.50;
+  --glass-chroma: 0.016;
+  --glass-pull: 8;
   --glass-press: 1.015;
-  --glass-shadow: 0.55;
+  --glass-shadow: 0.60;
 }
 
 .grid-header[data-hidden='true'] {
-  transform: translate3d(0, calc(-100% - 24px), 0);
-  opacity: 0;
+  transform: translate3d(0, calc(-100% - 120px), 0);
   pointer-events: none;
 }
 
@@ -306,9 +305,21 @@ liquid-glass:not([data-renderer='webgl']) [glass] {
   display: block;
 }
 
+.grid-cell--nav {
+  --glass-tint: rgba(255, 255, 255, 0.05);
+  --glass-frost: 0;
+  --glass-depth: 1.15;
+  --glass-dome: 1.52;
+  --glass-ior: 1.52;
+  --glass-chroma: 0.016;
+  --glass-pull: 6;
+  --glass-press: 1.06;
+  --glass-shadow: 0.50;
+}
+
 @media (hover: hover) and (pointer: fine) {
   .grid-cell--nav:hover {
-    background: rgba(255, 255, 255, 0.36);
+    transform: translateY(-1px);
   }
 }
 
@@ -318,12 +329,11 @@ liquid-glass:not([data-renderer='webgl']) [glass] {
 }
 
 .grid-cell--nav.is-active {
-  background: rgba(255, 255, 255, 0.56);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.96),
-    0 4px 12px rgba(14, 18, 28, 0.08);
   font-weight: 600;
   color: var(--ink-carbon);
+  --glass-tint: rgba(255, 255, 255, 0.12);
+  --glass-dome: 1.55;
+  --glass-depth: 1.22;
 }
 
 /* ===================================================
@@ -415,9 +425,9 @@ liquid-glass:not([data-renderer='webgl']) [glass] {
   align-items: flex-start;
   justify-content: center;
   padding:
-    calc(78px + env(safe-area-inset-top))
+    calc(82px + env(safe-area-inset-top))
     max(16px, env(safe-area-inset-right))
-    calc(96px + env(safe-area-inset-bottom))
+    calc(26px + env(safe-area-inset-bottom))
     max(16px, env(safe-area-inset-left));
 }
 
@@ -441,7 +451,7 @@ liquid-glass:not([data-renderer='webgl']) [glass] {
 
 .cinema-meta-bar {
   width: 100%;
-  max-width: min(90vw, calc((100dvh - 336px) * 16 / 9));
+  max-width: min(74vw, 920px);
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
@@ -472,10 +482,11 @@ liquid-glass:not([data-renderer='webgl']) [glass] {
   letter-spacing: 0.05em;
 }
 
-/* Auto-sizing Landscape (16:9) Housing */
+/* Fixed-size Landscape (16:9) Housing locked solely to vw so mobile/desktop toolbars never resize player */
 .cinema-frame {
   position: relative;
-  width: min(90vw, calc((100dvh - 336px) * 16 / 9));
+  width: min(74vw, 920px);
+  height: auto;
   aspect-ratio: 16 / 9;
   border-radius: 22px;
   padding: 6px;
@@ -485,7 +496,11 @@ liquid-glass:not([data-renderer='webgl']) [glass] {
     inset 0 1.5px 0 rgba(255, 255, 255, 0.98),
     0 24px 60px rgba(14, 18, 28, 0.14),
     0 4px 12px rgba(14, 18, 28, 0.05);
-  flex-shrink: 1;
+  flex: 0 0 auto;
+  isolation: isolate;
+  transform: translateZ(0);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
 }
 
 .cinema-video {
@@ -497,6 +512,8 @@ liquid-glass:not([data-renderer='webgl']) [glass] {
   object-fit: contain;
   display: block;
   background: transparent;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
 }
 
 .cinema-loading-overlay {
@@ -537,11 +554,12 @@ liquid-glass:not([data-renderer='webgl']) [glass] {
   box-shadow: 0 8px 24px rgba(14, 18, 28, 0.16);
 }
 
-/* Keep full 16:9 widescreen framing on mobile/portrait screens with zero side cropping */
+/* Fixed-size 16:9 widescreen framing on mobile/portrait screens with zero resize during scroll */
 .cinema-stage[data-orientation='portrait'] .cinema-frame {
   width: 100%;
   height: auto;
   max-width: 100%;
+  flex: 0 0 auto;
   aspect-ratio: 16 / 9;
   border-radius: 20px;
 }
@@ -718,7 +736,7 @@ liquid-glass:not([data-renderer='webgl']) [glass] {
 
 .cinema-controls-deck {
   width: 100%;
-  max-width: min(90vw, calc((100dvh - 336px) * 16 / 9));
+  max-width: min(74vw, 920px);
   display: flex;
   flex-direction: column;
   gap: 9px;
@@ -872,6 +890,18 @@ liquid-glass:not([data-renderer='webgl']) [glass] {
   color: var(--ink-graphite);
 }
 
+.cinema-dock-anchor {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 0 calc(4px + env(safe-area-inset-bottom));
+}
+
+.cinema-dock-anchor:empty {
+  display: none;
+}
+
 /* ===================================================
    About Chapter (Editorial Liquid Glass Overlay + 3D Portraits)
    =================================================== */
@@ -909,20 +939,38 @@ liquid-glass:not([data-renderer='webgl']) [glass] {
 
 .about-card {
   width: min(500px, 46vw);
-  max-height: calc(100dvh - 156px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-  overflow-y: auto;
+  max-height: calc(100svh - 156px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   border-radius: 28px;
   padding: 24px 26px;
   pointer-events: none;
-  --glass-tint: rgba(255, 255, 255, 0.22);
+  --glass-tint: rgba(255, 255, 255, 0.34);
+  --glass-frost: 0.96;
+  --glass-depth: 0.72;
+  --glass-dome: 0.06;
+  --glass-ior: 1.10;
+  --glass-chroma: 0.002;
+  --glass-pull: 0;
+  --glass-press: 1.002;
+  --glass-shadow: 0.44;
+}
+
+.about-card__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding-right: 4px;
+  scrollbar-width: thin;
+}
+
+.about-card .liquid-action {
+  --glass-tint: rgba(255, 255, 255, 0.02);
   --glass-frost: 0;
-  --glass-depth: 1.40;
-  --glass-dome: 1.26;
-  --glass-ior: 1.48;
-  --glass-chroma: 0.016;
-  --glass-pull: 5;
-  --glass-press: 1.005;
-  --glass-shadow: 0.65;
+  --glass-shadow: 0.14;
 }
 
 .about-stage[data-active='true'][data-interactive='true'] .about-card {
@@ -930,6 +978,7 @@ liquid-glass:not([data-renderer='webgl']) [glass] {
 }
 
 .about-card__head {
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -972,6 +1021,7 @@ liquid-glass:not([data-renderer='webgl']) [glass] {
 }
 
 .about-card__carousel-bar {
+  flex: 0 0 auto;
   margin-top: 16px;
   padding-top: 14px;
   border-top: 1px solid var(--grid-hairline);
@@ -994,6 +1044,15 @@ liquid-glass:not([data-renderer='webgl']) [glass] {
   min-width: 34px;
   min-height: 34px;
   padding: 0;
+  --glass-tint: rgba(255, 255, 255, 0.02);
+  --glass-frost: 0;
+  --glass-depth: 1.18;
+  --glass-dome: 1.50;
+  --glass-ior: 1.52;
+  --glass-chroma: 0.016;
+  --glass-pull: 6;
+  --glass-press: 1.06;
+  --glass-shadow: 0.14;
 }
 
 /* ===================================================
@@ -1006,14 +1065,32 @@ liquid-glass:not([data-renderer='webgl']) [glass] {
   margin-top: 6px;
   padding: 16px 18px;
   border-radius: 22px;
-  background: rgba(255, 255, 255, 0.42);
-  border: 1px solid rgba(255, 255, 255, 0.88);
+  background: rgba(255, 255, 255, 0.36);
+  border: 1px solid rgba(255, 255, 255, 0.72);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.96),
-    0 12px 30px rgba(14, 18, 28, 0.08);
-  -webkit-backdrop-filter: saturate(1.25) blur(14px);
-  backdrop-filter: saturate(1.25) blur(14px);
+    inset 0 1px 0 rgba(255, 255, 255, 0.88),
+    0 12px 30px rgba(14, 18, 28, 0.06);
+  -webkit-backdrop-filter: saturate(1.25) blur(22px);
+  backdrop-filter: saturate(1.25) blur(22px);
   user-select: text;
+  --glass-tint: rgba(255, 255, 255, 0.34);
+  --glass-frost: 0.96;
+  --glass-depth: 0.72;
+  --glass-dome: 0.06;
+  --glass-ior: 1.10;
+  --glass-chroma: 0.002;
+  --glass-pull: 0;
+  --glass-press: 1.002;
+  --glass-shadow: 0.44;
+}
+
+liquid-glass[data-renderer='webgl'] .cinema-comments[glass],
+liquid-glass[data-renderer='webgl'] .cinema-description-box[glass] {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 .cinema-comments__head {
@@ -1040,8 +1117,8 @@ liquid-glass:not([data-renderer='webgl']) [glass] {
   height: 38px;
   padding: 0 14px;
   border-radius: 999px;
-  border: 1px solid rgba(14, 16, 20, 0.14);
-  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(14, 16, 20, 0.12);
+  background: rgba(255, 255, 255, 0.42);
   color: var(--ink-carbon);
   font: inherit;
   font-size: 13px;
@@ -1057,6 +1134,20 @@ liquid-glass:not([data-renderer='webgl']) [glass] {
   min-height: 38px;
   background: rgba(255, 255, 255, 0.56);
   border: 1px solid rgba(255, 255, 255, 0.9);
+  --glass-tint: rgba(255, 255, 255, 0.02);
+  --glass-frost: 0;
+  --glass-depth: 1.18;
+  --glass-dome: 1.50;
+  --glass-ior: 1.52;
+  --glass-chroma: 0.016;
+  --glass-pull: 6;
+  --glass-press: 1.06;
+  --glass-shadow: 0.14;
+}
+
+liquid-glass[data-renderer='webgl'] .comment-send-btn[glass] {
+  background: transparent;
+  border: 0;
 }
 
 .comment-feedback {
@@ -1079,8 +1170,8 @@ liquid-glass:not([data-renderer='webgl']) [glass] {
 .comment-item {
   padding: 8px 12px;
   border-radius: 14px;
-  background: rgba(255, 255, 255, 0.48);
-  border: 1px solid rgba(14, 16, 20, 0.06);
+  background: rgba(255, 255, 255, 0.30);
+  border: 1px solid rgba(14, 16, 20, 0.07);
 }
 
 .comment-item__meta {
@@ -1271,13 +1362,22 @@ liquid-glass:not([data-renderer='webgl']) [glass] {
   padding: 14px 18px;
   border-radius: 20px;
   background: rgba(255, 255, 255, 0.36);
-  border: 1px solid rgba(255, 255, 255, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.72);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.94),
+    inset 0 1px 0 rgba(255, 255, 255, 0.88),
     0 10px 26px rgba(14, 18, 28, 0.06);
-  -webkit-backdrop-filter: saturate(1.25) blur(12px);
-  backdrop-filter: saturate(1.25) blur(12px);
+  -webkit-backdrop-filter: saturate(1.25) blur(22px);
+  backdrop-filter: saturate(1.25) blur(22px);
   user-select: text;
+  --glass-tint: rgba(255, 255, 255, 0.34);
+  --glass-frost: 0.96;
+  --glass-depth: 0.72;
+  --glass-dome: 0.06;
+  --glass-ior: 1.10;
+  --glass-chroma: 0.002;
+  --glass-pull: 0;
+  --glass-press: 1.002;
+  --glass-shadow: 0.44;
 }
 
 .cinema-description-text {
@@ -1358,12 +1458,12 @@ liquid-glass:not([data-renderer='webgl']) [glass] {
   padding: 4px;
   border-radius: 999px;
   gap: 3px;
-  --glass-tint: rgba(255, 255, 255, 0.18);
+  --glass-tint: rgba(255, 255, 255, 0.14);
   --glass-frost: 0;
-  --glass-depth: 1.25;
-  --glass-dome: 1.22;
-  --glass-ior: 1.46;
-  --glass-chroma: 0.014;
+  --glass-depth: 1.28;
+  --glass-dome: 1.28;
+  --glass-ior: 1.48;
+  --glass-chroma: 0.015;
   --glass-pull: 6;
   --glass-press: 1.01;
   --glass-shadow: 0.55;
@@ -1390,15 +1490,15 @@ liquid-glass:not([data-renderer='webgl']) [glass] {
 
 .liquid-switch__btn.is-active {
   color: var(--ink-carbon);
-  --glass-tint: rgba(255, 255, 255, 0.28);
+  --glass-tint: rgba(255, 255, 255, 0.22);
   --glass-frost: 0;
-  --glass-depth: 1.05;
-  --glass-dome: 1.45;
-  --glass-ior: 1.50;
-  --glass-chroma: 0.014;
+  --glass-depth: 1.10;
+  --glass-dome: 1.48;
+  --glass-ior: 1.52;
+  --glass-chroma: 0.016;
   --glass-pull: 5;
   --glass-press: 1.055;
-  --glass-shadow: 0.50;
+  --glass-shadow: 0.52;
 }
 
 /* ===================================================
@@ -1440,8 +1540,12 @@ liquid-glass:not([data-renderer='webgl']) [glass] {
   color: var(--ink-carbon);
   cursor: pointer;
   transition: transform 0.16s var(--ease-fluid), opacity 0.18s var(--ease-fluid);
-  --glass-tint: rgba(255, 255, 255, 0.20);
+  --glass-tint: rgba(255, 255, 255, 0.05);
   --glass-frost: 0;
+  --glass-depth: 1.38;
+  --glass-dome: 1.38;
+  --glass-ior: 1.50;
+  --glass-chroma: 0.016;
 }
 
 .liquid-chip:active {
@@ -1457,10 +1561,10 @@ liquid-glass:not([data-renderer='webgl']) [glass] {
 }
 
 .liquid-chip.is-active {
-  --glass-tint: rgba(255, 255, 255, 0.30);
+  --glass-tint: rgba(255, 255, 255, 0.14);
   --glass-frost: 0;
-  --glass-dome: 1.46;
-  --glass-depth: 1.38;
+  --glass-dome: 1.50;
+  --glass-depth: 1.42;
 }
 
 /* ===================================================
@@ -1499,15 +1603,15 @@ liquid-glass:not([data-renderer='webgl']) [glass] {
   align-items: center;
   justify-content: space-between;
   gap: 20px;
-  --glass-tint: rgba(255, 255, 255, 0.22);
+  --glass-tint: rgba(255, 255, 255, 0.04);
   --glass-frost: 0;
-  --glass-depth: 1.38;
-  --glass-dome: 1.24;
-  --glass-ior: 1.48;
-  --glass-chroma: 0.015;
+  --glass-depth: 1.44;
+  --glass-dome: 1.34;
+  --glass-ior: 1.50;
+  --glass-chroma: 0.016;
   --glass-pull: 5;
   --glass-press: 1.005;
-  --glass-shadow: 0.65;
+  --glass-shadow: 0.60;
 }
 
 .inspect-overlay[data-open='true'] .inspect-card {
@@ -1555,19 +1659,23 @@ liquid-glass:not([data-renderer='webgl']) [glass] {
   min-width: 40px;
   min-height: 40px;
   padding: 0 12px;
+  border: 0;
   border-radius: 999px;
+  background: transparent;
   font-size: 13px;
   font-weight: 500;
   color: var(--ink-carbon);
   cursor: pointer;
   transition: transform 0.16s var(--ease-fluid), opacity 0.16s var(--ease-fluid);
-  --glass-tint: rgba(255, 255, 255, 0.26);
+  --glass-tint: rgba(255, 255, 255, 0.05);
   --glass-frost: 0;
-  --glass-depth: 1.15;
-  --glass-dome: 1.42;
-  --glass-ior: 1.50;
-  --glass-pull: 5;
+  --glass-depth: 1.22;
+  --glass-dome: 1.50;
+  --glass-ior: 1.52;
+  --glass-chroma: 0.016;
+  --glass-pull: 6;
   --glass-press: 1.06;
+  --glass-shadow: 0.50;
 }
 
 .liquid-action:active {
@@ -1619,22 +1727,22 @@ liquid-glass:not([data-renderer='webgl']) [glass] {
 
 .studio-sheet__panel {
   width: min(640px, 100%);
-  max-height: calc(100dvh - 36px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  max-height: calc(100svh - 36px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   overflow-y: auto;
   border-radius: 28px;
   padding: 26px 28px;
   opacity: 0;
   transform: translateY(10px) scale(0.975);
-  transition: transform 0.28s var(--ease-fluid), opacity 0.22s var(--ease-fluid);
-  --glass-tint: rgba(255, 255, 255, 0.22);
+  transition: transform 0.20s var(--ease-fluid), opacity 0.15s var(--ease-fluid);
+  --glass-tint: rgba(255, 255, 255, 0.04);
   --glass-frost: 0;
-  --glass-depth: 1.42;
-  --glass-dome: 1.26;
-  --glass-ior: 1.48;
+  --glass-depth: 1.44;
+  --glass-dome: 1.34;
+  --glass-ior: 1.50;
   --glass-chroma: 0.016;
   --glass-pull: 5;
   --glass-press: 1.005;
-  --glass-shadow: 0.68;
+  --glass-shadow: 0.60;
 }
 
 .studio-sheet[data-open='true'] .studio-sheet__panel {
@@ -1835,17 +1943,24 @@ liquid-glass:not([data-renderer='webgl']) [glass] {
 
   .cinema-stage {
     padding:
-      calc(66px + env(safe-area-inset-top))
+      calc(70px + env(safe-area-inset-top))
       max(10px, env(safe-area-inset-right))
-      calc(74px + env(safe-area-inset-bottom))
+      calc(22px + env(safe-area-inset-bottom))
       max(10px, env(safe-area-inset-left));
   }
 
   .cinema-shell {
-    gap: 7px;
+    gap: 8px;
   }
 
   .cinema-meta-bar {
+    gap: 6px 8px;
+    align-items: center;
+  }
+
+  .cinema-meta-actions {
+    width: 100%;
+    justify-content: space-between;
     gap: 6px;
   }
 
@@ -1869,6 +1984,7 @@ liquid-glass:not([data-renderer='webgl']) [glass] {
     width: 100%;
     height: auto;
     max-width: 100%;
+    flex: 0 0 auto;
     padding: 5px;
   }
 
@@ -1930,21 +2046,15 @@ liquid-glass:not([data-renderer='webgl']) [glass] {
     font-size: 11px;
   }
 
-  .hud-bottom-left {
+  .hud-bottom-left,
+  .hud-bottom-left[data-dock-align='left'] {
     left: 50%;
     transform: translateX(-50%);
     bottom: max(10px, env(safe-area-inset-bottom));
   }
 
-  /* On mobile phones in Video view, use the top Back button so the bottom dock never overlaps comments */
-  .hud-bottom-left[data-dock-align='left'] {
-    opacity: 0;
-    visibility: hidden;
-    pointer-events: none;
-    transform: translate(-50%, 14px);
-  }
-
-  .hud-bottom-left[data-hidden='true'] {
+  .hud-bottom-left[data-hidden='true'],
+  .hud-bottom-left[data-dock-align='left'][data-hidden='true'] {
     transform: translate(-50%, 14px);
   }
 
@@ -2031,14 +2141,17 @@ liquid-glass:not([data-renderer='webgl']) [glass] {
 
   .about-card {
     width: 100%;
-    max-height: 46dvh;
-    padding: 16px 18px;
+    max-height: 41svh;
+    padding: 14px 16px;
     border-radius: 22px;
-    -webkit-overflow-scrolling: touch;
+  }
+
+  .about-card__head {
+    margin-bottom: 8px;
   }
 
   .about-card__title {
-    font-size: 1.2rem;
+    font-size: 1.18rem;
     margin-bottom: 8px;
   }
 
@@ -2050,17 +2163,35 @@ liquid-glass:not([data-renderer='webgl']) [glass] {
   }
 
   .about-card__carousel-bar {
-    margin-top: 12px;
-    padding-top: 10px;
+    margin-top: 10px;
+    padding-top: 8px;
   }
 
   .cinema-comments {
     padding: 12px 14px;
   }
 
+  .comment-input,
+  .auth-input {
+    font-size: 16px;
+    min-height: 42px;
+    height: 42px;
+  }
+
+  .comment-send-btn {
+    min-height: 42px;
+  }
+
   .auth-form {
     flex-direction: column;
     align-items: stretch;
+  }
+}
+
+@media (hover: none), (pointer: coarse) {
+  .cinema-fs-btn:hover,
+  .cinema-fs-menu__item:hover {
+    background: transparent;
   }
 }
 
@@ -2083,8 +2214,8 @@ liquid-glass:not([data-renderer='webgl']) [glass] {
   }
 
   .about-card {
-    max-height: 48dvh;
-    padding: 14px 15px;
+    max-height: 42svh;
+    padding: 12px 14px;
   }
 
   .about-active-dev {
