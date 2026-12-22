@@ -55,6 +55,90 @@ fn generate_handle(seed: u64) -> String {
     format!("{}-{}-{}", adj, noun, num)
 }
 
+fn server_signing_secret() -> String {
+    let a = std::env::var("CREATOR_KEY").unwrap_or_else(|_| "bhraman-secret".into());
+    let b = std::env::var("SUPABASE_SERVICE_ROLE_KEY").unwrap_or_default();
+    format!("{}:{}", a, b)
+}
+
+fn hex_encode(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for &b in bytes {
+        out.push(HEX[(b >> 4) as usize] as char);
+        out.push(HEX[(b & 0x0f) as usize] as char);
+    }
+    out
+}
+
+fn hex_decode(s: &str) -> Option<String> {
+    if s.len() % 2 != 0 {
+        return None;
+    }
+    let mut bytes = Vec::with_capacity(s.len() / 2);
+    for i in (0..s.len()).step_by(2) {
+        let b = u8::from_str_radix(&s[i..i + 2], 16).ok()?;
+        bytes.push(b);
+    }
+    String::from_utf8(bytes).ok()
+}
+
+fn sign_payload(payload: &str) -> String {
+    let secret = server_signing_secret();
+    let mut h1: u64 = 0xcbf29ce484222325;
+    let mut h2: u64 = 0x84222325cbf29ce4;
+    for &b in secret.as_bytes().iter().chain(b"|").chain(payload.as_bytes()) {
+        h1 ^= b as u64;
+        h1 = h1.wrapping_mul(0x100000001b3);
+        h2 = h2.wrapping_add(b as u64).rotate_left(13).wrapping_mul(0x9e3779b97f4a7c15);
+    }
+    format!("{:016x}{:016x}", h1, h2)
+}
+
+fn make_stateless_token(handle: &str, email: &str) -> String {
+    let h_hex = hex_encode(handle.as_bytes());
+    let e_hex = hex_encode(email.as_bytes());
+    let body = format!("{}.{}", h_hex, e_hex);
+    let sig = sign_payload(&body);
+    format!("v1.{}.{}", body, sig)
+}
+
+fn verify_stateless_token(tok: &str) -> Option<(String, String)> {
+    let parts: Vec<&str> = tok.split('.').collect();
+    if parts.len() != 4 || parts[0] != "v1" {
+        return None;
+    }
+    let body = format!("{}.{}", parts[1], parts[2]);
+    let expected = sign_payload(&body);
+    if parts[3].len() != expected.len() {
+        return None;
+    }
+    let mut diff = 0u8;
+    for (a, b) in parts[3].bytes().zip(expected.bytes()) {
+        diff |= a ^ b;
+    }
+    if diff != 0 {
+        return None;
+    }
+    let handle = hex_decode(parts[1])?;
+    let email = hex_decode(parts[2])?;
+    Some((handle, email))
+}
+
+fn resolve_session(st: &mut AppStore, tok: &str) -> Option<SessionRecord> {
+    if let Some(sess) = st.sessions.get(tok) {
+        return Some(sess.clone());
+    }
+    let (handle, identifier) = verify_stateless_token(tok)?;
+    let sess = SessionRecord {
+        token: tok.to_string(),
+        handle,
+        identifier,
+    };
+    st.sessions.insert(tok.to_string(), sess.clone());
+    Some(sess)
+}
+
 fn generate_token(seed: u64) -> String {
     let t = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -849,7 +933,7 @@ fn handle_client(mut stream: TcpStream, store: Arc<Mutex<AppStore>>) {
         st.next_seq += 1;
         let seed = st.next_seq.wrapping_add(now_epoch_secs());
         let handle = existing_handle.unwrap_or_else(|| generate_handle(seed));
-        let token = generate_token(seed);
+        let token = make_stateless_token(&handle, &email);
         let comment_count = st
             .comments
             .iter()
@@ -895,7 +979,7 @@ fn handle_client(mut stream: TcpStream, store: Arc<Mutex<AppStore>>) {
         st.next_seq += 1;
         let seed = st.next_seq.wrapping_add(now_epoch_secs());
         let handle = generate_handle(seed);
-        let token = generate_token(seed);
+        let token = make_stateless_token(&handle, &identifier);
         st.sessions.insert(
             token.clone(),
             SessionRecord {
@@ -930,11 +1014,11 @@ fn handle_client(mut stream: TcpStream, store: Arc<Mutex<AppStore>>) {
             write_json(&mut stream, "401 Unauthorized", "{\"authenticated\":false}");
             return;
         };
-        let Ok(st) = store.lock() else {
+        let Ok(mut st) = store.lock() else {
             write_json(&mut stream, "500 Internal Server Error", "{\"error\":\"Store lock error\"}");
             return;
         };
-        if let Some(sess) = st.sessions.get(&tok) {
+        if let Some(sess) = resolve_session(&mut st, &tok) {
             let comment_count = st
                 .comments
                 .iter()
@@ -1013,7 +1097,7 @@ fn handle_client(mut stream: TcpStream, store: Arc<Mutex<AppStore>>) {
             write_json(&mut stream, "500 Internal Server Error", "{\"error\":\"Store lock error\"}");
             return;
         };
-        let Some(sess) = st.sessions.get(&tok).cloned() else {
+        let Some(sess) = resolve_session(&mut st, &tok) else {
             write_json(
                 &mut stream,
                 "401 Unauthorized",
