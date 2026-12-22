@@ -103,8 +103,8 @@
             <div class="cinema-meta-actions">
               <div class="liquid-switch cinema-quality" role="group" aria-label="Stream resolution preference">
                 <button type="button" class="liquid-switch__btn" data-quality="auto" aria-pressed="false">AUTO</button>
-                <button type="button" class="liquid-switch__btn is-active" data-quality="4k" aria-pressed="true">4K</button>
-                <button type="button" class="liquid-switch__btn" data-quality="hd" aria-pressed="false">HD</button>
+                <button type="button" class="liquid-switch__btn" data-quality="4k" aria-pressed="false">4K</button>
+                <button type="button" class="liquid-switch__btn is-active" data-quality="hd" aria-pressed="true">HD</button>
                 <button type="button" class="liquid-switch__btn" data-quality="sd" aria-pressed="false">SD</button>
               </div>
 
@@ -117,6 +117,11 @@
 
           <!-- Crystal Video Frame (hosts fullscreen custom Settings & quality overlay) -->
           <div id="cinema-frame" class="cinema-frame">
+            <div id="cinema-loading-overlay" class="cinema-loading-overlay" data-loading="true" aria-hidden="true">
+              <img id="cinema-poster-img" src="/artworks/vlog-01.jpg" alt="" />
+              <span class="liquid-pill mono-tag cinema-loading-badge">LOADING STREAM…</span>
+            </div>
+
             <video
               id="cinema-video"
               class="cinema-video"
@@ -137,8 +142,8 @@
               <div id="fs-settings-menu" class="cinema-fs-menu" data-open="false" role="menu" aria-label="Video quality">
                 <span class="mono-tag cinema-fs-menu__title">QUALITY</span>
                 <button type="button" class="cinema-fs-menu__item" data-quality="auto">AUTO</button>
-                <button type="button" class="cinema-fs-menu__item is-active" data-quality="4k">4K UHD</button>
-                <button type="button" class="cinema-fs-menu__item" data-quality="hd">1080P HD</button>
+                <button type="button" class="cinema-fs-menu__item" data-quality="4k">4K UHD</button>
+                <button type="button" class="cinema-fs-menu__item is-active" data-quality="hd">1080P HD</button>
                 <button type="button" class="cinema-fs-menu__item" data-quality="sd">SD</button>
               </div>
               <div class="cinema-fs-bar">
@@ -171,7 +176,7 @@
                   value="0.8"
                   aria-label="Fullscreen volume"
                 />
-                <span id="fs-quality-label" class="mono-tag cinema-fs-label">4K</span>
+                <span id="fs-quality-label" class="mono-tag cinema-fs-label">HD</span>
                 <button type="button" class="cinema-fs-btn" data-action="toggle-fs-settings" aria-label="Video settings" aria-expanded="false">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
                 </button>

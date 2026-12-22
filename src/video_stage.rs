@@ -74,7 +74,7 @@ impl VideoCatalogState {
         Self {
             items: default_fallback_items(),
             active_index: 0,
-            quality: QualityPref::FourK,
+            quality: QualityPref::Hd,
             is_playing: true,
             is_muted: true,
             volume: 0.8,
@@ -269,6 +269,12 @@ impl VideoCatalogState {
             let prev_time = video_el.current_time();
             if self.loaded_url != url {
                 self.loaded_url = url.clone();
+                if let Some(ov) = document.get_element_by_id("cinema-loading-overlay") {
+                    let _ = ov.set_attribute("data-loading", "true");
+                }
+                if let Some(pimg) = document.get_element_by_id("cinema-poster-img") {
+                    let _ = pimg.set_attribute("src", &poster);
+                }
                 video_el.set_src(&url);
                 video_el.load();
                 if prev_time > 0.05 && prev_time.is_finite() {

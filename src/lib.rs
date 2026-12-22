@@ -3150,6 +3150,28 @@ pub fn start() -> Result<(), JsValue> {
         }) as Box<dyn FnMut()>);
         video_el.add_event_listener_with_callback("timeupdate", cb.as_ref().unchecked_ref())?;
         cb.forget();
+
+        // Hide buffering poster overlay once video starts playing / has frames ready
+        for ev in ["canplay", "playing"] {
+            let doc_ev = document.clone();
+            let cb_ev = Closure::wrap(Box::new(move || {
+                if let Some(ov) = doc_ev.get_element_by_id("cinema-loading-overlay") {
+                    let _ = ov.set_attribute("data-loading", "false");
+                }
+            }) as Box<dyn FnMut()>);
+            video_el.add_event_listener_with_callback(ev, cb_ev.as_ref().unchecked_ref())?;
+            cb_ev.forget();
+        }
+        {
+            let doc_w = document.clone();
+            let cb_w = Closure::wrap(Box::new(move || {
+                if let Some(ov) = doc_w.get_element_by_id("cinema-loading-overlay") {
+                    let _ = ov.set_attribute("data-loading", "true");
+                }
+            }) as Box<dyn FnMut()>);
+            video_el.add_event_listener_with_callback("waiting", cb_w.as_ref().unchecked_ref())?;
+            cb_w.forget();
+        }
     }
 
     for scrub_id in ["cinema-scrubber", "fs-scrubber"] {

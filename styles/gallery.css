@@ -496,7 +496,45 @@ liquid-glass:not([data-renderer='webgl']) [glass] {
   border-radius: 16px;
   object-fit: contain;
   display: block;
-  background: #0b0d12;
+  background: transparent;
+}
+
+.cinema-loading-overlay {
+  position: absolute;
+  inset: 6px;
+  z-index: 4;
+  border-radius: 16px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s var(--ease-fluid);
+}
+
+.cinema-loading-overlay[data-loading='true'] {
+  opacity: 1;
+}
+
+.cinema-loading-overlay img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: brightness(0.86);
+}
+
+.cinema-loading-badge {
+  position: relative;
+  z-index: 2;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.98);
+  color: #0e1014;
+  box-shadow: 0 8px 24px rgba(14, 18, 28, 0.16);
 }
 
 /* Keep full 16:9 widescreen framing on mobile/portrait screens with zero side cropping */
